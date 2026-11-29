@@ -34,6 +34,18 @@ log = logging.getLogger(__name__)
 router = Router(name="main")
 
 CALLBACK_TARIFFS = "tariffs"
+
+# Аварийный режим: платёжный сервис приостановлен.
+PAUSE_TEXT = (
+    "⏸ <b>Оплата временно недоступна</b>\n\n"
+    "Платёжный сервис приостановил приём платежей — это с его стороны, "
+    "не сбой бота.\n\n"
+    "Что это значит для вас:\n"
+    "• Действующая подписка работает как обычно.\n"
+    "• Ничего не списывается: автопродления в сервисе нет.\n"
+    "• Новую подписку пока оформить нельзя.\n\n"
+    "Напишите @khid71 — продлю доступ вручную."
+)
 # Тарифы: срок в днях, цена в рублях. Вход 149 ₽ снимает страх первой
 # покупки — у конкурента (FlashStats) 7 дней стоят 99 ₽, 30 дней 299 ₽.
 TARIFFS: tuple[tuple[int, int], ...] = ((7, 149), (30, 499), (90, 1199))
@@ -81,8 +93,17 @@ def docs_menu() -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
+def payments_paused() -> bool:
+    return bool(get_settings().payments_paused)
+
+
 def tariffs_menu() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
+    if payments_paused():
+        builder.button(text="⏸ Оплата на паузе", callback_data="payments_paused")
+        builder.button(text="⬅️ В меню", callback_data=CALLBACK_BACK)
+        builder.adjust(1)
+        return builder.as_markup()
     for days, price in TARIFFS:
         builder.button(text="%d дней — %d ₽" % (days, price), callback_data="buy:%d" % days)
     builder.button(text="⬅️ В меню", callback_data=CALLBACK_BACK)
@@ -102,6 +123,8 @@ def start_text() -> str:
 
 
 def tariffs_text() -> str:
+    if payments_paused():
+        return PAUSE_TEXT
     lines = [
         "💳 <b>Подписка</b>",
         "",
@@ -652,6 +675,13 @@ async def handle_tariffs(message: Message) -> None:
     await message.answer(tariffs_text(), reply_markup=tariffs_menu())
 
 
+@router.callback_query(F.data == "payments_paused")
+async def handle_payments_paused(callback: CallbackQuery) -> None:
+    if callback.message:
+        await callback.message.answer(PAUSE_TEXT)
+    await callback.answer()
+
+
 @router.callback_query(F.data == CALLBACK_TARIFFS)
 async def handle_tariffs_button(callback: CallbackQuery, pool: asyncpg.Pool | None = None) -> None:
     await _event(pool, callback.from_user.id, "tariff_view")
@@ -663,6 +693,11 @@ async def handle_tariffs_button(callback: CallbackQuery, pool: asyncpg.Pool | No
 @router.callback_query(F.data.startswith("buy:"))
 async def handle_buy(callback: CallbackQuery, pool: asyncpg.Pool | None = None) -> None:
     await _event(pool, callback.from_user.id, "buy_click")
+    if payments_paused():
+        if callback.message:
+            await callback.message.answer(PAUSE_TEXT)
+        await callback.answer()
+        return
     days = int((callback.data or "buy:30").split(":")[1])
     days, price = tariff(days)
     if callback.message:
@@ -673,6 +708,11 @@ async def handle_buy(callback: CallbackQuery, pool: asyncpg.Pool | None = None) 
 @router.callback_query(F.data.startswith("pay:"))
 async def handle_pay(callback: CallbackQuery, pool: asyncpg.Pool | None = None) -> None:
     await _event(pool, callback.from_user.id, "pay_click")
+    if payments_paused():
+        if callback.message:
+            await callback.message.answer(PAUSE_TEXT)
+        await callback.answer()
+        return
     days = int((callback.data or "pay:30").split(":")[1])
     days, price = tariff(days)
     if not isinstance(callback.message, Message):

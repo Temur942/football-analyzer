@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO")
 
     # --- ЮKassa: подписка ---
+    # Аварийный флаг: приём платежей остановлен (магазин на паузе).
+    payments_paused: bool = False
     yookassa_shop_id: str = ""
     yookassa_secret_key: str = ""
     yookassa_return_url: str = "https://t.me/footballizator_bot"
