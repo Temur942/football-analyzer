@@ -199,7 +199,8 @@ def order_text(days: int = 30, price: int = 499) -> str:
 
 def order_menu(days: int = 30, price: int = 499) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.button(text="💳 Оплатить %d ₽" % price, callback_data="pay:%d" % days)
+    if not payments_paused():
+        builder.button(text="💳 Оплатить %d ₽" % price, callback_data="pay:%d" % days)
     builder.button(text="⬅️ К тарифам", callback_data=CALLBACK_TARIFFS)
     builder.adjust(1)
     return builder.as_markup()
