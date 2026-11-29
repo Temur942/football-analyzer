@@ -534,3 +534,11 @@ body:has(.fa-cookie:not([hidden])) { padding-bottom: 120px; }
   .hero-visual .pitch-ball { animation: none; left: 50%; top: 50%; }
   .goal-flash { animation: none; opacity: 0; }
 }
+
+.notice-pause {
+  background: #fff4e5;
+  border-left: 4px solid #e59009;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin: 16px 0;
+}
