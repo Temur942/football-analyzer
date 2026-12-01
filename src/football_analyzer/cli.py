@@ -1015,6 +1015,8 @@ async def _pay_test(dsn: str, args) -> tuple[str, str]:
                 days=args.days,
                 receipt=receipt,
             )
+        if email:
+            await db.set_payment_contact(pool, row_id, email)
         payment_id = str(data.get("id") or "")
         url = str((data.get("confirmation") or {}).get("confirmation_url") or "")
         await db.attach_payment_id(pool, row_id, payment_id)
