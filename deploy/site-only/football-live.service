@@ -1,0 +1,13 @@
+[Unit]
+Description=football: живые счета (live.json)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=football
+Group=football
+WorkingDirectory=/var/www/football-analyzer
+EnvironmentFile=/etc/football-analyzer/prod.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/var/www/football-analyzer/.venv/bin/python scripts/sync_live.py

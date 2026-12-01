@@ -1,0 +1,10 @@
+[Unit]
+Description=Пересборка страниц сайта: каждый час
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

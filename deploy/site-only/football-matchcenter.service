@@ -1,0 +1,26 @@
+[Unit]
+Description=football: пересборка страниц сайта
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=football
+Group=football
+WorkingDirectory=/var/www/football-analyzer
+EnvironmentFile=/etc/football-analyzer/prod.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/var/www/football-analyzer/.venv/bin/python scripts/build_match_center.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/inject_metrika.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/inject_compliance.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/inject_accuracy.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/inject_breadcrumbs.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/inject_requisites.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/build_standings.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/build_schedule.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/build_results.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/build_teams.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/build_archive.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/build_partners.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/build_betting_center.py
+ExecStartPost=/var/www/football-analyzer/.venv/bin/python scripts/sync_live.py
