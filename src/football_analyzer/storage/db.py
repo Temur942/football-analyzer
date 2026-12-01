@@ -1223,3 +1223,23 @@ async def redeem_promo(pool: asyncpg.Pool, code: str, chat_id: int) -> tuple[int
                 row["code"],
             )
     return int(row["days"]), "Промокод активирован."
+
+
+async def set_email(pool: asyncpg.Pool, chat_id: int, email: str) -> None:
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "UPDATE subscribers SET email = $2, updated_at = now() WHERE chat_id = $1",
+            chat_id,
+            email,
+        )
+
+
+async def email_for(pool: asyncpg.Pool, chat_id: int) -> str | None:
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT email FROM subscribers WHERE chat_id = $1", chat_id)
+    return row["email"] if row and row["email"] else None
+
+
+async def set_payment_contact(pool: asyncpg.Pool, row_id: int, contact: str) -> None:
+    async with pool.acquire() as conn:
+        await conn.execute("UPDATE payments SET contact = $2 WHERE id = $1", row_id, contact)

@@ -988,13 +988,21 @@ async def _pay_test(dsn: str, args) -> tuple[str, str]:
     Нужно для проверки на стейдже, где бот может быть выключен: платёж
     создаётся через API ЮKassa и записывается в ту же таблицу payments.
     """
-    from football_analyzer.payments.yookassa import create_payment
+    from football_analyzer.payments.yookassa import build_receipt, create_payment
 
     settings = get_settings()
     pool = await db.connect(dsn)
     try:
         await db.apply_schema(pool)
         row_id = await db.create_payment(pool, args.chat_id, args.days, args.amount)
+        if args.email:
+            await db.set_email(pool, args.chat_id, args.email)
+        email = args.email or await db.email_for(pool, args.chat_id)
+        receipt = (
+            build_receipt(email, args.amount, args.days, settings.yookassa_tax_system)
+            if email
+            else None
+        )
         async with aiohttp.ClientSession() as session:
             data = await create_payment(
                 session,
@@ -1005,6 +1013,7 @@ async def _pay_test(dsn: str, args) -> tuple[str, str]:
                 return_url=settings.yookassa_return_url or "https://footballinho.ru/thanks.html",
                 chat_id=args.chat_id,
                 days=args.days,
+                receipt=receipt,
             )
         payment_id = str(data.get("id") or "")
         url = str((data.get("confirmation") or {}).get("confirmation_url") or "")
@@ -1693,6 +1702,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_paytest.add_argument("--chat-id", type=int, required=True)
     p_paytest.add_argument("--days", type=int, default=7)
     p_paytest.add_argument("--amount", type=int, default=149)
+    p_paytest.add_argument("--email", default=None, help="email для чека 54-ФЗ")
     p_paytest.set_defaults(func=cmd_pay_test)
 
     p_paypoll = sub.add_parser("pay-poll", help="проверить статусы платежей вручную")

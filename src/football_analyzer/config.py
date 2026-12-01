@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     # --- ЮKassa: подписка ---
     # Аварийный флаг: приём платежей остановлен (магазин на паузе).
     payments_paused: bool = False
+    # Фискальный чек 54-ФЗ: магазин ИП без чека платёж не примет.
+    yookassa_receipt: bool = True
+    yookassa_tax_system: int | None = None
     yookassa_shop_id: str = ""
     yookassa_secret_key: str = ""
     yookassa_return_url: str = "https://t.me/footballizator_bot"

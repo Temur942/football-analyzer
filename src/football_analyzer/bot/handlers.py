@@ -13,7 +13,9 @@ from datetime import UTC, datetime
 import aiohttp
 import asyncpg
 from aiogram import F, Router
-from aiogram.filters import Command, CommandObject, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart, StateFilter
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
     CallbackQuery,
     ChatMemberUpdated,
@@ -27,13 +29,20 @@ from football_analyzer.analysis.service import CUP_PREFIXES, fit_all_models
 from football_analyzer.bot.access import BETA_TEXT, CONSENT_TEXT
 from football_analyzer.bot.docs import DOCUMENTS, delete_messages, send_document
 from football_analyzer.config import get_settings
-from football_analyzer.payments.yookassa import create_payment
+from football_analyzer.payments.yookassa import build_receipt, create_payment
 from football_analyzer.storage import db
 
 log = logging.getLogger(__name__)
 router = Router(name="main")
 
 CALLBACK_TARIFFS = "tariffs"
+
+
+class ReceiptStates(StatesGroup):
+    """Ждём email для фискального чека."""
+
+    waiting_email = State()
+
 
 # Аварийный режим: платёжный сервис приостановлен.
 PAUSE_TEXT = (
@@ -706,8 +715,90 @@ async def handle_buy(callback: CallbackQuery, pool: asyncpg.Pool | None = None) 
     await callback.answer()
 
 
+async def _create_payment_order(
+    target: Message, chat_id: int, days: int, price: int, pool: asyncpg.Pool | None
+) -> None:
+    """Создать платёж с чеком и отправить ссылку на оплату."""
+    settings = get_settings()
+    if pool is None:
+        await target.answer("Сервис временно недоступен, попробуйте позже.")
+        return
+
+    email = await db.email_for(pool, chat_id)
+    receipt = build_receipt(email, price, days, settings.yookassa_tax_system) if email else None
+
+    try:
+        row_id = await db.create_payment(pool, chat_id, days, price)
+        async with aiohttp.ClientSession() as session:
+            payment = await create_payment(
+                session,
+                shop_id=settings.yookassa_shop_id or "",
+                secret_key=settings.yookassa_secret_key or "",
+                amount_rub=price,
+                description="Подписка Football Analyzer, %d дней" % days,
+                return_url=settings.yookassa_return_url or "https://t.me/footballizator_bot",
+                chat_id=chat_id,
+                days=days,
+                receipt=receipt,
+            )
+        await db.attach_payment_id(pool, row_id, str(payment["id"]))
+        if email:
+            await db.set_payment_contact(pool, row_id, email)
+        url = (payment.get("confirmation") or {}).get("confirmation_url")
+        if not url:
+            raise RuntimeError("ЮKassa не вернула ссылку на оплату")
+    except Exception as exc:  # noqa: BLE001
+        log.error("не удалось создать платёж: %s", exc)
+        await target.answer(
+            "Не получилось создать платёж. Попробуйте ещё раз через минуту или напишите @khid71."
+        )
+        return
+
+    builder = InlineKeyboardBuilder()
+    builder.button(text="💳 Перейти к оплате %d ₽" % price, url=url)
+    builder.button(text="⬅️ К тарифам", callback_data=CALLBACK_TARIFFS)
+    builder.adjust(1)
+    await target.answer(
+        "🧾 <b>Заказ создан</b>\n\n"
+        "Срок: <b>%d дней</b>\nЦена: <b>%d ₽</b>\n\n"
+        "Нажмите «Перейти к оплате» — откроется страница ЮKassa. "
+        "Доступ включится автоматически в течение пары минут после оплаты." % (days, price),
+        reply_markup=builder.as_markup(),
+    )
+
+
+@router.message(StateFilter(ReceiptStates.waiting_email))
+async def handle_receipt_email(
+    message: Message, state: FSMContext, pool: asyncpg.Pool | None = None
+) -> None:
+    """Принять email для чека и сразу создать платёж."""
+    import re
+
+    if message.from_user is None or not message.text:
+        return
+    email = message.text.strip()
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$", email):
+        await message.answer(
+            "Похоже, это не email. Пришлите адрес вида <code>name@mail.ru</code> — "
+            "на него придёт чек."
+        )
+        return
+
+    data = await state.get_data()
+    days = int(data.get("days", 30))
+    price = int(data.get("price", 499))
+    await state.clear()
+
+    if pool is not None:
+        await db.set_email(pool, message.from_user.id, email)
+        await _event(pool, message.from_user.id, "email_for_receipt")
+    await _create_payment_order(message, message.from_user.id, days, price, pool)
+
+
 @router.callback_query(F.data.startswith("pay:"))
-async def handle_pay(callback: CallbackQuery, pool: asyncpg.Pool | None = None) -> None:
+async def handle_pay(
+    callback: CallbackQuery, state: FSMContext, pool: asyncpg.Pool | None = None
+) -> None:
     await _event(pool, callback.from_user.id, "pay_click")
     if payments_paused():
         if callback.message:
@@ -731,42 +822,22 @@ async def handle_pay(callback: CallbackQuery, pool: asyncpg.Pool | None = None) 
         await callback.answer()
         return
 
-    try:
-        row_id = await db.create_payment(pool, callback.from_user.id, days, price)
-        async with aiohttp.ClientSession() as session:
-            payment = await create_payment(
-                session,
-                shop_id=settings.yookassa_shop_id or "",
-                secret_key=settings.yookassa_secret_key or "",
-                amount_rub=price,
-                description="Подписка Football Analyzer, %d дней" % days,
-                return_url=settings.yookassa_return_url or "https://t.me/footballizator_bot",
-                chat_id=callback.from_user.id,
-                days=days,
-            )
-        await db.attach_payment_id(pool, row_id, str(payment["id"]))
-        url = (payment.get("confirmation") or {}).get("confirmation_url")
-        if not url:
-            raise RuntimeError("ЮKassa не вернула ссылку на оплату")
-    except Exception as exc:  # noqa: BLE001
-        log.error("не удалось создать платёж: %s", exc)
+    email = await db.email_for(pool, callback.from_user.id)
+    if settings.yookassa_receipt and not email:
+        await state.set_state(ReceiptStates.waiting_email)
+        await state.update_data(days=days, price=price)
         await callback.message.answer(
-            "Не получилось создать платёж. Попробуйте ещё раз через минуту или напишите @khid71."
+            "🧾 <b>Один шаг до оплаты</b>\n\n"
+            "Для чека нужен email — на него ЮKassa отправит чек по 54-ФЗ. "
+            "Пришлите адрес, и я сразу создам заказ на <b>%d дней — %d ₽</b>." % (days, price),
+            reply_markup=InlineKeyboardBuilder()
+            .button(text="⬅️ К тарифам", callback_data=CALLBACK_TARIFFS)
+            .as_markup(),
         )
-        await callback.answer("Ошибка платежа", show_alert=True)
+        await callback.answer()
         return
 
-    builder = InlineKeyboardBuilder()
-    builder.button(text="💳 Перейти к оплате %d ₽" % price, url=url)
-    builder.button(text="⬅️ К тарифам", callback_data=CALLBACK_TARIFFS)
-    builder.adjust(1)
-    await callback.message.answer(
-        "🧾 <b>Заказ создан</b>\n\n"
-        "Срок: <b>%d дней</b>\nЦена: <b>%d ₽</b>\n\n"
-        "Нажмите «Перейти к оплате» — откроется страница ЮKassa. "
-        "Доступ включится автоматически в течение пары минут после оплаты." % (days, price),
-        reply_markup=builder.as_markup(),
-    )
+    await _create_payment_order(callback.message, callback.from_user.id, days, price, pool)
     await callback.answer()
 
 

@@ -38,6 +38,7 @@ async def create_payment(
     return_url: str,
     chat_id: int,
     days: int,
+    receipt: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Создать платёж. Возвращает ответ ЮKassa (id и confirmation_url)."""
     payload = {
@@ -47,6 +48,8 @@ async def create_payment(
         "description": description,
         "metadata": {"chat_id": str(chat_id), "days": str(days)},
     }
+    if receipt:
+        payload["receipt"] = receipt
     headers = {"Idempotence-Key": str(uuid.uuid4()), "Content-Type": "application/json"}
     async with session.post(
         API_URL, json=payload, headers=headers, auth=_auth(shop_id, secret_key)
@@ -76,3 +79,29 @@ async def fetch_payment(
                 "статус платежа: HTTP %d, %s" % (response.status, data.get("description") or data)
             )
         return data
+
+
+def build_receipt(
+    email: str, amount_rub: int, days: int, tax_system: int | None = None
+) -> dict[str, Any]:
+    """Чек 54-ФЗ для магазина ИП.
+
+    Без этого блока ЮKassa отвечает «Receipt is missing or illegal». НДС не
+    начисляется (код 1), предмет расчёта — услуга, оплата полная.
+    """
+    receipt: dict[str, Any] = {
+        "customer": {"email": email},
+        "items": [
+            {
+                "description": "Подписка FOOTBALLINHO, %d дней" % days,
+                "quantity": "1.00",
+                "amount": {"value": "%d.00" % amount_rub, "currency": "RUB"},
+                "vat_code": 1,
+                "payment_mode": "full_payment",
+                "payment_subject": "service",
+            }
+        ],
+    }
+    if tax_system:
+        receipt["tax_system_code"] = tax_system
+    return receipt
