@@ -1243,3 +1243,43 @@ async def email_for(pool: asyncpg.Pool, chat_id: int) -> str | None:
 async def set_payment_contact(pool: asyncpg.Pool, row_id: int, contact: str) -> None:
     async with pool.acquire() as conn:
         await conn.execute("UPDATE payments SET contact = $2 WHERE id = $1", row_id, contact)
+
+
+async def team_recent(
+    pool: asyncpg.Pool, team: str, limit: int = 10, competition_id: str | None = None
+) -> list[asyncpg.Record]:
+    """Последние завершённые матчи команды (для формы и серий)."""
+    async with pool.acquire() as conn:
+        if competition_id:
+            return await conn.fetch(
+                "SELECT id, competition_id, home_team, away_team, home_goals, away_goals,"
+                " kickoff_utc FROM matches WHERE status = 'finished' AND home_goals IS NOT NULL"
+                " AND (home_team = $1 OR away_team = $1) AND competition_id = $2"
+                " ORDER BY kickoff_utc DESC LIMIT $3",
+                team,
+                competition_id,
+                limit,
+            )
+        return await conn.fetch(
+            "SELECT id, competition_id, home_team, away_team, home_goals, away_goals,"
+            " kickoff_utc FROM matches WHERE status = 'finished' AND home_goals IS NOT NULL"
+            " AND (home_team = $1 OR away_team = $1) ORDER BY kickoff_utc DESC LIMIT $2",
+            team,
+            limit,
+        )
+
+
+async def head_to_head(
+    pool: asyncpg.Pool, first: str, second: str, limit: int = 6
+) -> list[asyncpg.Record]:
+    """Очные встречи: только завершённые, что есть в нашей базе."""
+    async with pool.acquire() as conn:
+        return await conn.fetch(
+            "SELECT id, competition_id, home_team, away_team, home_goals, away_goals, kickoff_utc"
+            " FROM matches WHERE status = 'finished' AND home_goals IS NOT NULL"
+            " AND ((home_team = $1 AND away_team = $2) OR (home_team = $2 AND away_team = $1))"
+            " ORDER BY kickoff_utc DESC LIMIT $3",
+            first,
+            second,
+            limit,
+        )

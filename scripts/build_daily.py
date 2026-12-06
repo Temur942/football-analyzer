@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 
 from football_analyzer.analysis.forecast import MSK, build_forecast
+from football_analyzer.analysis.narrative import build_narrative
 from football_analyzer.analysis.poisson import score_matrix
 from football_analyzer.analysis.service import CUP_PREFIXES, fit_all_models
 from football_analyzer.competitions import load_competitions
@@ -169,6 +170,14 @@ async def build() -> None:
     candidates.sort(key=lambda item: (item[0], item[1]))
     _, _, match, forecast, rho = candidates[0]
 
+    pool = await db.connect(os.environ["DATABASE_URL"])
+    try:
+        home_matches = await db.team_recent(pool, match["home_team"], 10, match["competition_id"])
+        away_matches = await db.team_recent(pool, match["away_team"], 10, match["competition_id"])
+        h2h = await db.head_to_head(pool, match["home_team"], match["away_team"])
+    finally:
+        await pool.close()
+
     competition_name = names.get(match["competition_id"], match["competition_id"])
     kickoff = match["kickoff_utc"].astimezone(MSK)
     home_ru = to_russian(match["home_team"])
@@ -226,6 +235,22 @@ async def build() -> None:
         '<a href="/guide/probabilities/">разбор модели</a>. '
         '<a href="/match/%d/">Страница матча</a> · <a href="/match-center/">Все матчи</a></p>'
         % match["id"]
+        + '<h2 class="section-title">Разбор матча</h2>'
+        + "".join(
+            "<h3>%s</h3>%s" % (html.escape(heading), paragraph)
+            for heading, paragraph in build_narrative(
+                forecast,
+                home_key=match["home_team"],
+                away_key=match["away_team"],
+                home_ru=home_ru,
+                away_ru=away_ru,
+                kickoff=kickoff,
+                home_matches=home_matches,
+                away_matches=away_matches,
+                h2h=h2h,
+                rho=rho,
+            )
+        )
         + '<p><a class="button" href="%s">Прогнозы в бот за 5 часов до матча</a></p>' % BOT
     )
 

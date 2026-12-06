@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from football_analyzer.analysis.forecast import MSK, build_forecast
+from football_analyzer.analysis.narrative import build_narrative
 from football_analyzer.analysis.service import CUP_PREFIXES, fit_all_models
 from football_analyzer.storage import db
 from football_analyzer.team_logos import team_html as team_logo_html
@@ -229,7 +230,7 @@ def team(name: str) -> str:
     )
 
 
-def render_match(match, forecast, competition_name: str) -> str:
+def render_match(match, forecast, competition_name: str, history=None, rho: float = -0.03) -> str:
     kickoff = match["kickoff_utc"].astimezone(MSK)
     home = html.escape(to_russian(match["home_team"]))
     away = html.escape(to_russian(match["away_team"]))
@@ -268,6 +269,23 @@ def render_match(match, forecast, competition_name: str) -> str:
             table,
         )
     )
+    if history is not None:
+        sections = build_narrative(
+            forecast,
+            home_key=match["home_team"],
+            away_key=match["away_team"],
+            home_ru=to_russian(match["home_team"]),
+            away_ru=to_russian(match["away_team"]),
+            kickoff=kickoff,
+            home_matches=history["by_team"].get(match["home_team"], [])[:10],
+            away_matches=history["by_team"].get(match["away_team"], [])[:10],
+            h2h=history["h2h"](match["home_team"], match["away_team"]),
+            rho=rho,
+        )
+        content += '<h2 class="section-title">Разбор матча</h2>'
+        for heading, paragraph in sections:
+            content += "<h3>%s</h3>%s" % (html.escape(heading), paragraph)
+
     # Комментарии слева: читать могут все, писать — только вошедшие.
     share_url = "https://t.me/share/url?url=%s&text=%s" % (
         quote("https://footballinho.ru/match/%d/" % int(match["id"]), safe=""),
@@ -351,10 +369,44 @@ def render_result(row) -> str:
     )
 
 
+def _rho_for(model, competition_id: str) -> float:
+    """Параметр Диксона–Коулза: у кубков общий, у лиг свой."""
+    if competition_id.startswith(CUP_PREFIXES):
+        return float(model.rho)
+    rates = model.league_rates.get(competition_id)
+    return float(rates.rho) if rates is not None else -0.03
+
+
+async def _load_history(pool) -> dict:
+    """История для разборов: матчи за 400 дней и очные встречи."""
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT id, competition_id, home_team, away_team, home_goals, away_goals,"
+            " kickoff_utc FROM matches WHERE status = 'finished' AND home_goals IS NOT NULL"
+            " AND kickoff_utc > now() - interval '400 days'"
+            " ORDER BY kickoff_utc DESC"
+        )
+    by_team: dict[str, list] = {}
+    for row in rows:
+        by_team.setdefault(row["home_team"], []).append(row)
+        by_team.setdefault(row["away_team"], []).append(row)
+
+    def head_to_head(first: str, second: str) -> list:
+        return [
+            row
+            for row in rows
+            if (row["home_team"] == first and row["away_team"] == second)
+            or (row["home_team"] == second and row["away_team"] == first)
+        ][:8]
+
+    return {"by_team": by_team, "h2h": head_to_head}
+
+
 async def build() -> None:
     pool = await db.connect(os.environ["DATABASE_URL"])
     rows = await db.upcoming_matches(pool, 14)
     model = await fit_all_models(pool)
+    history = await _load_history(pool)
     await pool.close()
 
     prepared = []
@@ -383,7 +435,14 @@ async def build() -> None:
         directory = match_dir / str(match["id"])
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "index.html").write_text(
-            render_match(match, forecast, str(match["name_ru"])), encoding="utf-8"
+            render_match(
+                match,
+                forecast,
+                str(match["name_ru"]),
+                history=history,
+                rho=_rho_for(model, match["competition_id"]),
+            ),
+            encoding="utf-8",
         )
 
     # Страницы прошедших матчей: иначе они навсегда остаются «предстоящими».
