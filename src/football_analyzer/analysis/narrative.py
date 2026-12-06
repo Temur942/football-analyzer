@@ -318,9 +318,9 @@ def _market_section(
         ]
         pick = OUTCOMES[probs.index(max(probs))]
         parts.append("Модель: П1 %.0f%% · Х %.0f%% · П2 %.0f%%." % tuple(p * 100 for p in probs))
+        short = {"победа хозяев": "хозяев", "ничья": "ничью", "победа гостей": "гостей"}[pick]
         parts.append(
-            "Фаворитом модель называла «%s» — %s."
-            % (pick, "верно" if pick == actual else "ошиблась")
+            "Модель ставила на %s — %s." % (short, "верно" if pick == actual else "ошиблась")
         )
     if market:
         parts.append(
