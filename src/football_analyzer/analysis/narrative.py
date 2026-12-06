@@ -166,6 +166,19 @@ def _form_section(team_ru: str, team_key: str, matches: list, lam: float | None)
         elif sub["wins"] == 0:
             parts.append("Ни одной победы в этой серии.")
 
+    # Отрезки формы: свежая серия может отличаться от длинной
+    def points(subset: list) -> int:
+        data = _summary(subset, team_key)
+        return data["wins"] * 3 + data["draws"]
+
+    if len(overall) >= 8:
+        last5 = points(overall[:5])
+        longer = points(overall[:15])
+        parts.append(
+            "Очки на отрезках: %d в последних 5 матчах и %d в последних %d."
+            % (last5, longer, len(overall[:15]))
+        )
+
     # Углы и карточки в матчах команды — по факту, а не только по модели
     corners = [
         (m["home_corners"] or 0) + (m["away_corners"] or 0)
@@ -290,10 +303,16 @@ def build_narrative(
     h2h: list,
     rho: float,
     name_of=None,
+    positions: dict | None = None,
+    league_averages: dict | None = None,
 ) -> list[tuple[str, str]]:
     """Собрать разделы разбора: (заголовок, HTML)."""
     name_of = name_of or (lambda name: name)
     sections: list[tuple[str, str]] = []
+
+    if positions:
+        sections.append(_standing_section(home_ru, home_key, positions.get(home_key)))
+        sections.append(_standing_section(away_ru, away_key, positions.get(away_key)))
 
     sections.append(_form_section(home_ru, home_key, home_matches, forecast.lam_home))
     sections.append(_form_section(away_ru, away_key, away_matches, forecast.lam_away))
@@ -446,6 +465,9 @@ def build_narrative(
         )
     )
 
+    if league_averages:
+        sections.append(_league_section(competition_name, league_averages, forecast))
+
     sections = _russian_decimals(sections)
 
     sections.append(
@@ -471,6 +493,10 @@ def build_facts(
     h2h: list,
     result_text: str,
     name_of=None,
+    referee: str | None = None,
+    prediction: dict | None = None,
+    market: dict | None = None,
+    positions: dict | None = None,
 ) -> list[tuple[str, str]]:
     """Разбор прошедшего матча: форма перед игрой, очные, итог.
 
@@ -482,8 +508,80 @@ def build_facts(
     before_h2h = [m for m in h2h if m["kickoff_utc"] < kickoff][:8]
     sections = [
         ("Итог", "<p>%s</p>" % result_text),
+        _market_section(prediction, market, result_text),
         _form_section(home_ru, home_key, before_home, None),
         _form_section(away_ru, away_key, before_away, None),
         _h2h_section(home_key, away_key, home_ru, away_ru, before_h2h, name_of),
     ]
+    if referee:
+        sections.append(("Арбитр", "<p>Матч обслуживал %s.</p>" % referee))
     return _russian_decimals(sections)
+
+
+def _standing_section(team_ru: str, team_key: str, position) -> tuple[str, str]:
+    if not position:
+        return ("Место в таблице", "<p>Таблицу турнира на этот момент не считаем.</p>")
+    place, points, gap = position
+    text = "«%s» идёт <b>%d-м</b> с %d %s." % (
+        team_ru,
+        place,
+        points,
+        _plural(points, "очком", "очками", "очками"),
+    )
+    if gap and gap > 0:
+        text += " Отставание от лидера — %d %s." % (
+            gap,
+            _plural(gap, "очко", "очка", "очков"),
+        )
+    return ("Место в таблице", "<p>%s</p>" % text)
+
+
+def _league_section(competition_name: str, averages: dict, forecast: Forecast) -> tuple[str, str]:
+    corners = averages.get("corners") or 0.0
+    cards = averages.get("cards") or 0.0
+    if corners <= 0 and cards <= 0:
+        return ("Средние по турниру", "<p>Данных по турниру пока мало.</p>")
+    model_corners = forecast.lam_corners_home + forecast.lam_corners_away
+    model_cards = forecast.lam_yellow_home + forecast.lam_yellow_away
+    compare = "выше" if model_corners > corners else "ниже"
+    return (
+        "Средние по турниру",
+        "<p>В турнире в среднем %.1f %s и %.1f %s за матч. "
+        "Модель ждёт %.1f угла и %.1f ЖК — по углам это %s среднего.</p>"
+        % (
+            corners,
+            _plural(int(round(corners)), "угол", "угла", "углов"),
+            cards,
+            _plural(int(round(cards)), "жёлтая карточка", "жёлтые карточки", "жёлтых карточек"),
+            model_corners,
+            model_cards,
+            compare,
+        ),
+    )
+
+
+def _market_section(
+    prediction: dict | None, market: dict | None, result_text: str
+) -> tuple[str, str]:
+    """Сравнение: что говорила модель, что рынок и что случилось."""
+    parts = []
+    if prediction:
+        parts.append(
+            "Модель: П1 %.0f%% · Х %.0f%% · П2 %.0f%%"
+            % (
+                float(prediction.get("p_home", 0)) * 100,
+                float(prediction.get("p_draw", 0)) * 100,
+                float(prediction.get("p_away", 0)) * 100,
+            )
+        )
+    if market:
+        parts.append(
+            "Рынок (средние коэффициенты): П1 %.0f%% · Х %.0f%% · П2 %.0f%%"
+            % (market[0] * 100, market[1] * 100, market[2] * 100)
+        )
+    if not parts:
+        return ("Модель и рынок", "<p>Сравнивать нечего: прогноза на этот матч не сохранилось.</p>")
+    return (
+        "Модель и рынок",
+        "<p>%s.</p><p>%s</p>" % ("; ".join(parts), result_text),
+    )

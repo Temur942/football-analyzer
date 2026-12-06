@@ -230,7 +230,9 @@ def team(name: str) -> str:
     )
 
 
-def render_match(match, forecast, competition_name: str, history=None, rho: float = -0.03) -> str:
+def render_match(
+    match, forecast, competition_name: str, history=None, rho: float = -0.03, season=None
+) -> str:
     kickoff = match["kickoff_utc"].astimezone(MSK)
     home = html.escape(to_russian(match["home_team"]))
     away = html.escape(to_russian(match["away_team"]))
@@ -282,6 +284,8 @@ def render_match(match, forecast, competition_name: str, history=None, rho: floa
             h2h=history["h2h"](match["home_team"], match["away_team"]),
             rho=rho,
             name_of=to_russian,
+            positions=(season or {}).get("standings", {}).get(match["competition_id"]),
+            league_averages=(season or {}).get("averages", {}).get(match["competition_id"]),
         )
         content += '<h2 class="section-title">Разбор матча</h2>'
         for heading, paragraph in sections:
@@ -328,7 +332,7 @@ def old_match_robots(kickoff) -> str:
     return ""
 
 
-def render_result(row, history=None) -> str:
+def render_result(row, history=None, season=None, prediction=None, market=None) -> str:
     """Страница прошедшего матча: результат и честная пометка."""
     kickoff = row["kickoff_utc"].astimezone(MSK)
     home = html.escape(to_russian(row["home_team"]))
@@ -363,6 +367,9 @@ def render_result(row, history=None) -> str:
             h2h=pair,
             result_text="Матч завершён: %s." % score,
             name_of=to_russian,
+            referee=row["referee"],
+            prediction=prediction,
+            market=market,
         )
         content += '<h2 class="section-title">Разбор матча</h2>'
         for heading, paragraph in facts:
@@ -389,6 +396,93 @@ def render_result(row, history=None) -> str:
         content=content,
         bot=BOT_URL,
     )
+
+
+async def _load_season(pool) -> dict:
+    """Таблицы текущего сезона и средние по турнирам (углы, ЖК)."""
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT competition_id, home_team, away_team, home_goals, away_goals,"
+            " home_corners, away_corners, home_yellow, away_yellow"
+            " FROM matches WHERE status = 'finished' AND home_goals IS NOT NULL"
+            " AND season = (SELECT max(season) FROM matches)"
+        )
+    points: dict[tuple[str, str], int] = {}
+    corners: dict[str, list[int]] = {}
+    cards: dict[str, list[int]] = {}
+    for row in rows:
+        comp = row["competition_id"]
+        home, away = row["home_team"], row["away_team"]
+        hg, ag = int(row["home_goals"]), int(row["away_goals"])
+        points[(comp, home)] = points.get((comp, home), 0) + (
+            3 if hg > ag else 1 if hg == ag else 0
+        )
+        points[(comp, away)] = points.get((comp, away), 0) + (
+            3 if ag > hg else 1 if hg == ag else 0
+        )
+        if row["home_corners"] is not None and row["away_corners"] is not None:
+            corners.setdefault(comp, []).append(int(row["home_corners"]) + int(row["away_corners"]))
+        if row["home_yellow"] is not None and row["away_yellow"] is not None:
+            cards.setdefault(comp, []).append(int(row["home_yellow"]) + int(row["away_yellow"]))
+
+    standings: dict[str, dict[str, tuple[int, int, int]]] = {}
+    for (comp, team), pts in points.items():
+        standings.setdefault(comp, {})[team] = (0, pts, 0)
+    for comp, teams in standings.items():
+        ordered = sorted(teams.items(), key=lambda item: -item[1][1])
+        leader = ordered[0][1][1] if ordered else 0
+        for place, (team, (_, pts, _)) in enumerate(ordered, start=1):
+            standings[comp][team] = (place, pts, leader - pts)
+
+    averages = {
+        comp: {
+            "corners": sum(values) / len(values),
+            "cards": sum(cards.get(comp, [0])) / max(len(cards.get(comp, [1])), 1),
+        }
+        for comp, values in corners.items()
+        if values
+    }
+    return {"standings": standings, "averages": averages}
+
+
+async def _load_predictions(pool, ids: list[int]) -> dict[int, dict]:
+    if not ids:
+        return {}
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT match_id, payload FROM predictions WHERE match_id = ANY($1::bigint[])",
+            ids,
+        )
+    return {int(row["match_id"]): row["payload"] for row in rows}
+
+
+async def _load_market(pool, ids: list[int]) -> dict[int, tuple[float, float, float]]:
+    """Средние коэффициенты рынка → вероятности без маржи."""
+    if not ids:
+        return {}
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT m.id AS match_id, o.avg_home, o.avg_draw, o.avg_away
+              FROM matches m
+              JOIN team_aliases ha ON ha.competition_id = m.competition_id
+               AND ha.our_name = m.home_team
+              JOIN team_aliases aa ON aa.competition_id = m.competition_id
+               AND aa.our_name = m.away_team
+              JOIN market_odds o ON o.home_team = ha.source_name
+               AND o.away_team = aa.source_name
+               AND abs(o.match_date - m.kickoff_utc::date) <= 1
+             WHERE m.id = ANY($1::bigint[])
+               AND o.avg_home > 1 AND o.avg_draw > 1 AND o.avg_away > 1
+            """,
+            ids,
+        )
+    result: dict[int, tuple[float, float, float]] = {}
+    for row in rows:
+        raw = [1 / float(row["avg_home"]), 1 / float(row["avg_draw"]), 1 / float(row["avg_away"])]
+        total = sum(raw)
+        result[int(row["match_id"])] = (raw[0] / total, raw[1] / total, raw[2] / total)
+    return result
 
 
 def _rho_for(model, competition_id: str) -> float:
@@ -430,6 +524,7 @@ async def build() -> None:
     rows = await db.upcoming_matches(pool, 14)
     model = await fit_all_models(pool)
     history = await _load_history(pool)
+    season = await _load_season(pool)
     await pool.close()
 
     prepared = []
@@ -464,6 +559,7 @@ async def build() -> None:
                 str(match["name_ru"]),
                 history=history,
                 rho=_rho_for(model, match["competition_id"]),
+                season=season,
             ),
             encoding="utf-8",
         )
@@ -478,12 +574,21 @@ async def build() -> None:
         pool = await db.connect(os.environ["DATABASE_URL"])
         try:
             archive = await db.matches_for_archive(pool, stale)
+            predictions = await _load_predictions(pool, stale)
+            market = await _load_market(pool, stale)
         finally:
             await pool.close()
         for row in archive:
             directory = match_dir / str(row["id"])
             (directory / "index.html").write_text(
-                render_result(row, history=history), encoding="utf-8"
+                render_result(
+                    row,
+                    history=history,
+                    season=season,
+                    prediction=predictions.get(int(row["id"])),
+                    market=market.get(int(row["id"])),
+                ),
+                encoding="utf-8",
             )
 
     all_rows = []

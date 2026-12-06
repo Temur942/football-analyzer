@@ -930,7 +930,7 @@ async def user_predictions(
     async with pool.acquire() as conn:
         return await conn.fetch(
             """
-            SELECT m.id, m.home_team, m.away_team, m.kickoff_utc,
+            SELECT m.id, m.competition_id, m.home_team, m.away_team, m.kickoff_utc, m.referee,
                    c.name_ru, p.payload
               FROM deliveries d
               JOIN matches m ON m.id = d.match_id
@@ -959,8 +959,8 @@ async def match_for_forecast(pool: asyncpg.Pool, match_id: int) -> asyncpg.Recor
     async with pool.acquire() as conn:
         return await conn.fetchrow(
             """
-            SELECT m.id, m.home_team, m.away_team, m.kickoff_utc, m.competition_id,
-                   c.name_ru
+            SELECT m.id, m.competition_id, m.home_team, m.away_team,
+                   m.kickoff_utc, m.referee, c.name_ru
               FROM matches m
               JOIN competitions c ON c.id = m.competition_id
              WHERE m.id = $1
@@ -1016,7 +1016,7 @@ async def matches_for_archive(pool: asyncpg.Pool, ids: list[int]) -> list[asyncp
     async with pool.acquire() as conn:
         return await conn.fetch(
             """
-            SELECT m.id, m.home_team, m.away_team, m.kickoff_utc,
+            SELECT m.id, m.competition_id, m.home_team, m.away_team, m.kickoff_utc, m.referee,
                    m.home_goals, m.away_goals, m.home_corners, m.away_corners,
                    m.home_yellow, m.away_yellow, c.name_ru
               FROM matches m
