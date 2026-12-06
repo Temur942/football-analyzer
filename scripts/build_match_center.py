@@ -528,6 +528,7 @@ async def build() -> None:
         "/rights.html",
         "/blog/",
         "/match-center/",
+        "/today/",
         "/table/",
         "/archive/",
         "/schedule/",
