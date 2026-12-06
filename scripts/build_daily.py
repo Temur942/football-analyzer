@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 
 from football_analyzer.analysis.forecast import MSK, build_forecast
+from football_analyzer.analysis.poisson import score_matrix
 from football_analyzer.analysis.service import CUP_PREFIXES, fit_all_models
 from football_analyzer.competitions import load_competitions
 from football_analyzer.media.card import render_forecast_card
@@ -85,9 +86,9 @@ def pct(value: float) -> str:
 
 def table_rows(forecast) -> str:
     rows: list[tuple[str, float]] = [
-        ("Исход: победа %s" % to_russian(forecast.home_team), forecast.p_home),
+        ("Победа: %s" % to_russian(forecast.home_team), forecast.p_home),
         ("Ничья", forecast.p_draw),
-        ("Исход: победа %s" % to_russian(forecast.away_team), forecast.p_away),
+        ("Победа: %s" % to_russian(forecast.away_team), forecast.p_away),
     ]
     for line in (0.5, 1.5, 2.5, 3.5):
         if line in forecast.total:
@@ -159,14 +160,14 @@ async def build() -> None:
         except Exception:  # noqa: BLE001
             continue
         priority = TOP.index(competition) if competition in TOP else len(TOP)
-        candidates.append((priority, match["kickoff_utc"], match, forecast))
+        candidates.append((priority, match["kickoff_utc"], match, forecast, rates.rho))
 
     if not candidates:
         print("прогноза дня нет: матчей в ближайшие 3 дня не найдено")
         return
 
     candidates.sort(key=lambda item: (item[0], item[1]))
-    _, _, match, forecast = candidates[0]
+    _, _, match, forecast, rho = candidates[0]
 
     competition_name = names.get(match["competition_id"], match["competition_id"])
     kickoff = match["kickoff_utc"].astimezone(MSK)
@@ -197,7 +198,10 @@ async def build() -> None:
     score_text = (
         "%d:%d (%s)" % (top_score[0], top_score[1], pct(top_score[2])) if top_score else "—"
     )
-    both_score = sum(p for h, a, p in forecast.scores if h > 0 and a > 0)
+    # «Обе забьют» считаем по полной матрице счёта, а не по топ-счетам:
+    # иначе получается заметно заниженная вероятность.
+    matrix = score_matrix(forecast.lam_home, forecast.lam_away, rho)
+    both_score = sum(matrix[h][a] for h in range(1, len(matrix)) for a in range(1, len(matrix[h])))
 
     content = (
         '<p class="muted">%s · %s</p>'
@@ -207,7 +211,7 @@ async def build() -> None:
         + "<p>Ближайший крупный матч по модели FOOTBALLINHO. Вероятности посчитаны "
         "по истории команд: атака, оборона, домашнее преимущество, затухание формы. "
         "Модель не знает о травмах и составах — учитывайте это.</p>"
-        + '<p><img src="/today/card.png" alt="Карточка прогноза" style="max-width:100%%"></p>'
+        + '<p><img src="/today/card.png" alt="Карточка прогноза" style="max-width:100%"></p>'
         + '<div class="grid">'
         + '<div class="card"><h3>Исход</h3><p>П1 %s · Х %s · П2 %s</p></div>'
         % (pct(forecast.p_home), pct(forecast.p_draw), pct(forecast.p_away))

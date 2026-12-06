@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 TEAMS_RU: dict[str, str] = {
     # Сборные
     "Armenia": "Армения",
@@ -347,8 +349,20 @@ CLUB_OVERRIDES = {
 }
 
 
+def _strip_accents(value: str) -> str:
+    """Málaga → Malaga: ESPN иногда отдаёт имена с диакритикой."""
+    return "".join(
+        ch for ch in unicodedata.normalize("NFD", value) if not unicodedata.combining(ch)
+    )
+
+
 def to_russian(name: str) -> str:
     """Русское имя команды: из словаря, иначе транслитерация."""
+    # ESPN иногда отдаёт «Málaga» — пробуем и точное имя, и без диакритики.
+    if name not in CLUB_OVERRIDES and name not in TEAMS_RU:
+        plain = _strip_accents(name)
+        if plain != name:
+            name = plain
     if name in CLUB_OVERRIDES:
         return CLUB_OVERRIDES[name]
     if name in TEAMS_RU:
