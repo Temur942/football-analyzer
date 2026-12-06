@@ -21,6 +21,13 @@ RESULT_FORMS = {
     "П": ("поражение", "поражения", "поражений"),
 }
 
+# После «из N» нужен родительный падеж: «из 4 поражений», «из 2 побед».
+RESULT_GENITIVE = {
+    "В": ("победы", "побед", "побед"),
+    "Н": ("ничьей", "ничьих", "ничьих"),
+    "П": ("поражения", "поражений", "поражений"),
+}
+
 
 def _plural(number: int, one: str, few: str, many: str) -> str:
     if number % 10 == 1 and number % 100 != 11:
@@ -75,7 +82,7 @@ def _summary(matches: list, team_key: str) -> dict:
             else:
                 break
         if length >= 2:
-            streak = "серия из %d %s подряд" % (length, _plural(length, *RESULT_FORMS[first]))
+            streak = "серия из %d %s подряд" % (length, _plural(length, *RESULT_GENITIVE[first]))
     return {
         "results": results,
         "wins": wins,
@@ -94,7 +101,7 @@ def _form_section(team_ru: str, team_key: str, matches: list, lam: float) -> tup
     away = [m for m in matches if m["away_team"] == team_key][:10]
     if not overall:
         return (
-            "Форма «%s»" % team_ru,
+            "«%s»: форма" % team_ru,
             "<p>В нашей базе нет завершённых матчей этой команды — форма не оценивается.</p>",
         )
 
@@ -104,7 +111,7 @@ def _form_section(team_ru: str, team_key: str, matches: list, lam: float) -> tup
         % (
             team_ru,
             data["played"],
-            _matches(data["played"]),
+            _plural(data["played"], "матче", "матчах", "матчах"),
             data["wins"],
             data["draws"],
             data["losses"],
@@ -126,11 +133,13 @@ def _form_section(team_ru: str, team_key: str, matches: list, lam: float) -> tup
             continue
         sub = _summary(subset, team_key)
         parts.append(
-            "%s %d %s: %d В · %d Н · %d П, мячи %d:%d."
+            "%s в последних %d %s: %d В · %d Н · %d П, мячи %d:%d."
             % (
                 "Дома" if venue == "дома" else "В гостях",
                 sub["played"],
-                _matches(sub["played"]),
+                _plural(sub["played"], "домашнем матче", "домашних матчах", "домашних матчах")
+                if venue == "дома"
+                else _plural(sub["played"], "гостевом матче", "гостевых матчах", "гостевых матчах"),
                 sub["wins"],
                 sub["draws"],
                 sub["losses"],
@@ -143,13 +152,30 @@ def _form_section(team_ru: str, team_key: str, matches: list, lam: float) -> tup
         elif sub["wins"] == 0:
             parts.append("Ни одной победы в этой серии.")
 
+    # Углы и карточки в матчах команды — по факту, а не только по модели
+    corners = [
+        (m["home_corners"] or 0) + (m["away_corners"] or 0)
+        for m in overall
+        if m["home_corners"] is not None and m["away_corners"] is not None
+    ]
+    cards = [
+        (m["home_yellow"] or 0) + (m["away_yellow"] or 0)
+        for m in overall
+        if m["home_yellow"] is not None and m["away_yellow"] is not None
+    ]
+    if len(corners) >= 3:
+        parts.append(
+            "По факту в этих матчах в среднем %.1f угла и %.1f ЖК."
+            % (sum(corners) / len(corners), sum(cards) / len(cards) if cards else 0.0)
+        )
+
     # Как часто забивала
     scored_matches = sum(1 for gf, _, _ in _scores(overall, team_key) if gf > 0)
     if scored_matches >= 7:
         parts.append("Забивала в %d из %d матчей." % (scored_matches, data["played"]))
     elif scored_matches <= 3:
         parts.append("Забивала лишь в %d из %d матчей." % (scored_matches, data["played"]))
-    return ("Форма «%s»" % team_ru, "<p>%s</p>" % " ".join(parts))
+    return ("«%s»: форма" % team_ru, "<p>%s</p>" % " ".join(parts))
 
 
 def _last_matches_section(team_ru: str, team_key: str, matches: list, name_of) -> tuple[str, str]:
@@ -173,9 +199,9 @@ def _last_matches_section(team_ru: str, team_key: str, matches: list, name_of) -
             )
         )
     if not rows:
-        return ("Последние матчи «%s»" % team_ru, "<p>Нет данных.</p>")
+        return ("«%s»: последние матчи" % team_ru, "<p>Нет данных.</p>")
     return (
-        "Последние матчи «%s»" % team_ru,
+        "«%s»: последние матчи" % team_ru,
         "<table><thead><tr><th>Дата</th><th>Поле</th><th>Соперник</th><th>Счёт</th>"
         "<th>Итог</th></tr></thead><tbody>%s</tbody></table>" % "".join(rows),
     )

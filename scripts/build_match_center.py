@@ -383,7 +383,8 @@ async def _load_history(pool) -> dict:
     async with pool.acquire() as conn:
         rows = await conn.fetch(
             "SELECT id, competition_id, home_team, away_team, home_goals, away_goals,"
-            " kickoff_utc FROM matches WHERE status = 'finished' AND home_goals IS NOT NULL"
+            " home_corners, away_corners, home_yellow, away_yellow, kickoff_utc"
+            " FROM matches WHERE status = 'finished' AND home_goals IS NOT NULL"
             " AND kickoff_utc > now() - interval '400 days'"
             " ORDER BY kickoff_utc DESC"
         )

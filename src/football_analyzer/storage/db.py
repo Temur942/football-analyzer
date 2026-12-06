@@ -1253,7 +1253,8 @@ async def team_recent(
         if competition_id:
             return await conn.fetch(
                 "SELECT id, competition_id, home_team, away_team, home_goals, away_goals,"
-                " kickoff_utc FROM matches WHERE status = 'finished' AND home_goals IS NOT NULL"
+                " home_corners, away_corners, home_yellow, away_yellow, kickoff_utc"
+                " FROM matches WHERE status = 'finished' AND home_goals IS NOT NULL"
                 " AND (home_team = $1 OR away_team = $1) AND competition_id = $2"
                 " ORDER BY kickoff_utc DESC LIMIT $3",
                 team,
@@ -1262,7 +1263,8 @@ async def team_recent(
             )
         return await conn.fetch(
             "SELECT id, competition_id, home_team, away_team, home_goals, away_goals,"
-            " kickoff_utc FROM matches WHERE status = 'finished' AND home_goals IS NOT NULL"
+            " home_corners, away_corners, home_yellow, away_yellow, kickoff_utc"
+            " FROM matches WHERE status = 'finished' AND home_goals IS NOT NULL"
             " AND (home_team = $1 OR away_team = $1) ORDER BY kickoff_utc DESC LIMIT $2",
             team,
             limit,
