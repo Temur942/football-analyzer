@@ -172,8 +172,8 @@ async def build() -> None:
 
     pool = await db.connect(os.environ["DATABASE_URL"])
     try:
-        home_matches = await db.team_recent(pool, match["home_team"], 10, match["competition_id"])
-        away_matches = await db.team_recent(pool, match["away_team"], 10, match["competition_id"])
+        home_matches = await db.team_recent(pool, match["home_team"], 24, match["competition_id"])
+        away_matches = await db.team_recent(pool, match["away_team"], 24, match["competition_id"])
         h2h = await db.head_to_head(pool, match["home_team"], match["away_team"])
     finally:
         await pool.close()
@@ -249,6 +249,7 @@ async def build() -> None:
                 away_matches=away_matches,
                 h2h=h2h,
                 rho=rho,
+                name_of=to_russian,
             )
         )
         + '<p><a class="button" href="%s">Прогнозы в бот за 5 часов до матча</a></p>' % BOT

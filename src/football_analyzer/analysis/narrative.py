@@ -1,21 +1,25 @@
 """Текстовый разбор матча без языковых моделей.
 
-Legalbet берёт интервью, составы и травмы — у нас таких источников нет.
-Зато есть база: форма, серии, очные, ожидаемые голы, углы, карточки.
-Из этих чисел собирается связный разбор на 2–4 тысячи знаков, который
-поисковик считает текстом, а человек — объяснением, откуда взялись проценты.
+Legalbet берёт интервью, составы и травмы — таких источников у нас нет.
+Зато есть база: форма, серии, домашние и гостевые серии, очные встречи,
+ожидаемые голы, углы, карточки. Из этих чисел собирается связный разбор,
+который поисковик читает как текст, а человек — как объяснение процентов.
 
-Правило: каждое утверждение опирается на число из базы. Никаких «может быть».
+Правило: каждое утверждение опирается на число из базы.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from football_analyzer.analysis.forecast import Forecast
+from football_analyzer.analysis.forecast import MSK, Forecast
 from football_analyzer.analysis.poisson import score_matrix
 
-RESULT_WORD = {"В": "победа", "Н": "ничья", "П": "поражение"}
+RESULT_FORMS = {
+    "В": ("победа", "победы", "побед"),
+    "Н": ("ничья", "ничьи", "ничьих"),
+    "П": ("поражение", "поражения", "поражений"),
+}
 
 
 def _plural(number: int, one: str, few: str, many: str) -> str:
@@ -26,6 +30,14 @@ def _plural(number: int, one: str, few: str, many: str) -> str:
     return many
 
 
+def _points(number: int) -> str:
+    return _plural(number, "процентный пункт", "процентных пункта", "процентных пунктов")
+
+
+def _matches(number: int) -> str:
+    return _plural(number, "матч", "матча", "матчей")
+
+
 def _result(goals_for: int, goals_against: int) -> str:
     if goals_for > goals_against:
         return "В"
@@ -34,48 +46,194 @@ def _result(goals_for: int, goals_against: int) -> str:
     return "П"
 
 
-def _form_line(results: list[str]) -> str:
-    return " ".join(results) if results else "—"
+def _scores(matches: list, team_key: str) -> list[tuple[int, int, str]]:
+    """(забито, пропущено, поле) по матчам команды."""
+    out = []
+    for match in matches:
+        is_home = match["home_team"] == team_key
+        goals_for = int(match["home_goals"]) if is_home else int(match["away_goals"])
+        goals_against = int(match["away_goals"]) if is_home else int(match["home_goals"])
+        out.append((goals_for, goals_against, "дома" if is_home else "в гостях"))
+    return out
 
 
-def _streak(results: list[str]) -> str:
-    if not results:
-        return ""
-    first = results[0]
-    length = 0
-    for item in results:
-        if item == first:
-            length += 1
-        else:
-            break
-    if length < 2:
-        return ""
-    return "серия из %d %s подряд" % (
-        length,
-        _plural(length, RESULT_WORD[first], RESULT_WORD[first] + "х", RESULT_WORD[first] + "й"),
+def _summary(matches: list, team_key: str) -> dict:
+    scores = _scores(matches, team_key)
+    results = [_result(gf, ga) for gf, ga, _ in scores]
+    wins = results.count("В")
+    draws = results.count("Н")
+    losses = results.count("П")
+    scored = sum(gf for gf, _, _ in scores)
+    conceded = sum(ga for _, ga, _ in scores)
+    streak = ""
+    if results:
+        first = results[0]
+        length = 0
+        for item in results:
+            if item == first:
+                length += 1
+            else:
+                break
+        if length >= 2:
+            streak = "серия из %d %s подряд" % (length, _plural(length, *RESULT_FORMS[first]))
+    return {
+        "results": results,
+        "wins": wins,
+        "draws": draws,
+        "losses": losses,
+        "scored": scored,
+        "conceded": conceded,
+        "streak": streak,
+        "played": len(results),
+    }
+
+
+def _form_section(team_ru: str, team_key: str, matches: list, lam: float) -> tuple[str, str]:
+    overall = matches[:10]
+    home = [m for m in matches if m["home_team"] == team_key][:10]
+    away = [m for m in matches if m["away_team"] == team_key][:10]
+    if not overall:
+        return (
+            "Форма «%s»" % team_ru,
+            "<p>В нашей базе нет завершённых матчей этой команды — форма не оценивается.</p>",
+        )
+
+    data = _summary(overall, team_key)
+    parts = [
+        "«%s» в последних %d %s: <b>%d В · %d Н · %d П</b>, мячи %d:%d."
+        % (
+            team_ru,
+            data["played"],
+            _matches(data["played"]),
+            data["wins"],
+            data["draws"],
+            data["losses"],
+            data["scored"],
+            data["conceded"],
+        ),
+        "Последовательность: %s." % " ".join(data["results"]),
+    ]
+    if data["streak"]:
+        parts.append("Сейчас у команды %s." % data["streak"])
+    parts.append(
+        "В среднем %.2f забитых и %.2f пропущенных за матч; модель ждёт <b>%.2f</b> гола."
+        % (data["scored"] / data["played"], data["conceded"] / data["played"], lam)
     )
 
+    # Домашняя и гостевая серии — то, чего не видно в общей форме
+    for _label, subset, venue in (("дома", home, "дома"), ("в гостях", away, "в гостях")):
+        if len(subset) < 3:
+            continue
+        sub = _summary(subset, team_key)
+        parts.append(
+            "%s %d %s: %d В · %d Н · %d П, мячи %d:%d."
+            % (
+                "Дома" if venue == "дома" else "В гостях",
+                sub["played"],
+                _matches(sub["played"]),
+                sub["wins"],
+                sub["draws"],
+                sub["losses"],
+                sub["scored"],
+                sub["conceded"],
+            )
+        )
+        if sub["losses"] == 0:
+            parts.append("Без поражений в этой серии.")
+        elif sub["wins"] == 0:
+            parts.append("Ни одной победы в этой серии.")
 
-def _form_block(
-    team_ru: str, matches: list, venue: str | None = None
-) -> tuple[int, int, int, int, int, list[str]]:
-    wins = draws = losses = scored = conceded = 0
-    results: list[str] = []
-    for match in matches:
-        is_home = match["home_team"] == team_ru or match.get("team") == team_ru
+    # Как часто забивала
+    scored_matches = sum(1 for gf, _, _ in _scores(overall, team_key) if gf > 0)
+    if scored_matches >= 7:
+        parts.append("Забивала в %d из %d матчей." % (scored_matches, data["played"]))
+    elif scored_matches <= 3:
+        parts.append("Забивала лишь в %d из %d матчей." % (scored_matches, data["played"]))
+    return ("Форма «%s»" % team_ru, "<p>%s</p>" % " ".join(parts))
+
+
+def _last_matches_section(team_ru: str, team_key: str, matches: list, name_of) -> tuple[str, str]:
+    rows = []
+    for match in matches[:5]:
+        kickoff = match["kickoff_utc"].astimezone(MSK)
+        is_home = match["home_team"] == team_key
+        opponent = match["away_team"] if is_home else match["home_team"]
         goals_for = int(match["home_goals"]) if is_home else int(match["away_goals"])
         goals_against = int(match["away_goals"]) if is_home else int(match["home_goals"])
         outcome = _result(goals_for, goals_against)
-        results.append(outcome)
-        scored += goals_for
-        conceded += goals_against
-        if outcome == "В":
+        rows.append(
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%d:%d</td><td>%s</td></tr>"
+            % (
+                kickoff.strftime("%d.%m"),
+                "дома" if is_home else "в гостях",
+                name_of(opponent),
+                goals_for,
+                goals_against,
+                outcome,
+            )
+        )
+    if not rows:
+        return ("Последние матчи «%s»" % team_ru, "<p>Нет данных.</p>")
+    return (
+        "Последние матчи «%s»" % team_ru,
+        "<table><thead><tr><th>Дата</th><th>Поле</th><th>Соперник</th><th>Счёт</th>"
+        "<th>Итог</th></tr></thead><tbody>%s</tbody></table>" % "".join(rows),
+    )
+
+
+def _h2h_section(home_key: str, away_key: str, home_ru: str, away_ru: str, h2h: list, name_of):
+    if not h2h:
+        return (
+            "Очные встречи",
+            "<p>За три сезона нашей базы команды не встречались. Опираемся на форму "
+            "и общие показатели в турнире.</p>",
+        )
+    wins = draws = losses = 0
+    goals_for = goals_against = 0
+    for match in h2h[:8]:
+        home_is_first = match["home_team"] == home_key
+        first = int(match["home_goals"]) if home_is_first else int(match["away_goals"])
+        second = int(match["away_goals"]) if home_is_first else int(match["home_goals"])
+        goals_for += first
+        goals_against += second
+        if first > second:
             wins += 1
-        elif outcome == "Н":
+        elif first == second:
             draws += 1
         else:
             losses += 1
-    return wins, draws, losses, scored, conceded, results
+    sample = h2h[:8]
+    rows = "".join(
+        "<tr><td>%s</td><td>%s — %s</td><td>%d:%d</td></tr>"
+        % (
+            match["kickoff_utc"].astimezone(MSK).strftime("%d.%m.%Y"),
+            name_of(match["home_team"]),
+            name_of(match["away_team"]),
+            int(match["home_goals"]),
+            int(match["away_goals"]),
+        )
+        for match in sample
+    )
+    return (
+        "Очные встречи",
+        "<p>В базе %d %s: «%s» выиграла %d, %d %s вничью, «%s» — %d. "
+        "Общий счёт %d:%d.</p>"
+        "<table><thead><tr><th>Дата</th><th>Матч</th><th>Счёт</th></tr></thead>"
+        "<tbody>%s</tbody></table>"
+        % (
+            len(sample),
+            _plural(len(sample), "встреча", "встречи", "встреч"),
+            home_ru,
+            wins,
+            draws,
+            _plural(draws, "закончилась", "закончились", "закончились"),
+            away_ru,
+            losses,
+            goals_for,
+            goals_against,
+            rows,
+        ),
+    )
 
 
 def build_narrative(
@@ -91,111 +249,31 @@ def build_narrative(
     away_matches: list,
     h2h: list,
     rho: float,
+    name_of=None,
 ) -> list[tuple[str, str]]:
-    """Собрать разделы разбора: (заголовок, HTML-абзац)."""
+    """Собрать разделы разбора: (заголовок, HTML)."""
+    name_of = name_of or (lambda name: name)
     sections: list[tuple[str, str]] = []
 
-    pairs = [
-        (home_ru, home_key, forecast.lam_home, home_matches),
-        (away_ru, away_key, forecast.lam_away, away_matches),
-    ]
+    sections.append(_form_section(home_ru, home_key, home_matches, forecast.lam_home))
+    sections.append(_form_section(away_ru, away_key, away_matches, forecast.lam_away))
+    sections.append(_last_matches_section(home_ru, home_key, home_matches, name_of))
+    sections.append(_last_matches_section(away_ru, away_key, away_matches, name_of))
+    sections.append(_h2h_section(home_key, away_key, home_ru, away_ru, h2h, name_of))
 
-    # 1. Форма
-    for team_ru, team_key, lam, matches in pairs:
-        matches = [m for m in matches if m["home_goals"] is not None][:10]
-        if not matches:
-            sections.append(
-                (
-                    "Форма «%s»" % team_ru,
-                    "<p>В нашей базе пока нет завершённых матчей "
-                    "этой команды — форма не оценивается.</p>",
-                )
-            )
-            continue
-        wins, draws, losses, scored, conceded, results = _form_block(team_key, matches)
-        played = len(matches)
-        streak = _streak(results)
-        # Домашняя и гостевая серии — по тем же матчам
-        texts = [
-            "«%s» в последних %d %s: <b>%d В · %d Н · %d П</b>, мячи %d:%d."
-            % (
-                team_ru,
-                played,
-                _plural(played, "матче", "матчах", "матчах"),
-                wins,
-                draws,
-                losses,
-                scored,
-                conceded,
-            ),
-            "Форма: %s." % _form_line(results),
-        ]
-        if streak:
-            texts.append("Сейчас у команды %s." % streak)
-        texts.append(
-            "Средняя результативность — %.2f забитых и %.2f пропущенных за матч, "
-            "ожидаемые голы модели на этот матч — <b>%.2f</b>."
-            % (scored / played, conceded / played, lam)
-        )
-        sections.append(("Форма «%s»" % team_ru, "<p>%s</p>" % " ".join(texts)))
-
-    # 2. Очные встречи
-    if h2h:
-        wins = draws = losses = 0
-        goals_for = goals_against = 0
-        for match in h2h[:8]:
-            home_is_first = match["home_team"] == home_key
-            first_goals = int(match["home_goals"]) if home_is_first else int(match["away_goals"])
-            second_goals = int(match["away_goals"]) if home_is_first else int(match["home_goals"])
-            goals_for += first_goals
-            goals_against += second_goals
-            if first_goals > second_goals:
-                wins += 1
-            elif first_goals == second_goals:
-                draws += 1
-            else:
-                losses += 1
-        sections.append(
-            (
-                "Очные встречи",
-                "<p>В нашей базе %d %s. «%s» выиграла %d, %d %s вничью, "
-                "%d %s «%s». Общий счёт очных — %d:%d.</p>"
-                % (
-                    len(h2h[:8]),
-                    _plural(len(h2h[:8]), "встреча", "встречи", "встреч"),
-                    home_ru,
-                    wins,
-                    draws,
-                    _plural(draws, "закончилась", "закончились", "закончились"),
-                    losses,
-                    _plural(losses, "проиграла", "проиграла", "проиграла"),
-                    away_ru,
-                    goals_for,
-                    goals_against,
-                ),
-            )
-        )
-    else:
-        sections.append(
-            (
-                "Очные встречи",
-                "<p>За время нашей истории (три сезона) эти команды не встречались. "
-                "Опираемся только на текущую форму и общие показатели в турнире.</p>",
-            )
-        )
-
-    # 3. Почему такой фаворит
+    # Фаворит
     favourite = home_ru if forecast.p_home > forecast.p_away else away_ru
-    gap = abs(forecast.p_home - forecast.p_away) * 100
+    gap = round(abs(forecast.p_home - forecast.p_away) * 100)
     if gap < 8:
-        verdict = (
-            "Модель считает матч близким к равному: разница между победами — "
-            "всего %.0f процентных пункта." % gap
+        verdict = "Матч близок к равному: разница между победами — всего %d %s." % (
+            gap,
+            _points(gap),
         )
     else:
         verdict = (
-            "Модель отдаёт предпочтение «%s»: разница между победами — %.0f процентных пунктов."
-            % (favourite, gap)
+            "Модель отдаёт предпочтение хозяевам: перевес %d %s." % (gap, _points(gap))
+            if favourite == home_ru
+            else "Модель отдаёт предпочтение гостям: перевес %d %s." % (gap, _points(gap))
         )
     sections.append(
         (
@@ -213,48 +291,45 @@ def build_narrative(
         )
     )
 
-    # 4. Шансы и двойной шанс
-    double_chance = [
+    # Шансы и двойной шанс
+    dc = [
         ("1Х", forecast.p_home + forecast.p_draw),
         ("12", forecast.p_home + forecast.p_away),
         ("Х2", forecast.p_draw + forecast.p_away),
     ]
-    best_dc = max(double_chance, key=lambda item: item[1])
+    best = max(dc, key=lambda item: item[1])
     sections.append(
         (
             "Шансы команд",
-            "<p>Победа «%s» — <b>%.0f%%</b>, ничья — <b>%.0f%%</b>, победа «%s» — <b>%.0f%%</b>. "
-            "</p><p>Двойной шанс: 1Х — %.0f%%, 12 — %.0f%%, Х2 — %.0f%%. "
-            "Самый вероятный исход страховки — <b>%s</b> (%.0f%%).</p>"
+            "<p>Победа «%s» — <b>%.0f%%</b>, ничья — <b>%.0f%%</b>, победа «%s» — "
+            "<b>%.0f%%</b>.</p><p>Двойной шанс: 1Х — %.0f%%, 12 — %.0f%%, Х2 — %.0f%%. "
+            "Самый вероятный вариант страховки — <b>%s</b> (%.0f%%).</p>"
             % (
                 home_ru,
                 forecast.p_home * 100,
                 forecast.p_draw * 100,
                 away_ru,
                 forecast.p_away * 100,
-                double_chance[0][1] * 100,
-                double_chance[1][1] * 100,
-                double_chance[2][1] * 100,
-                best_dc[0],
-                best_dc[1] * 100,
+                dc[0][1] * 100,
+                dc[1][1] * 100,
+                dc[2][1] * 100,
+                best[0],
+                best[1] * 100,
             ),
         )
     )
 
-    # 5. Тоталы
-    totals_text = []
-    for line in (1.5, 2.5, 3.5):
-        if line in forecast.total:
-            totals_text.append(
-                "больше %s — <b>%.0f%%</b>"
-                % (str(line).replace(".", ","), forecast.total[line] * 100)
-            )
-    if totals_text:
+    # Тотал
+    totals = [
+        "больше %s — <b>%.0f%%</b>" % (str(line).replace(".", ","), forecast.total[line] * 100)
+        for line in (1.5, 2.5, 3.5)
+        if line in forecast.total
+    ]
+    if totals:
         sections.append(
             (
                 "Тотал матча",
-                "<p>Ожидаемая результативность — %.2f %s. "
-                "%s. При такой оценке %s.</p>"
+                "<p>Ожидаемая результативность — %.2f %s. %s.</p>"
                 % (
                     forecast.lam_home + forecast.lam_away,
                     _plural(
@@ -263,57 +338,48 @@ def build_narrative(
                         "гола",
                         "голов",
                     ),
-                    ", ".join(totals_text),
-                    "верхний тотал выглядит вероятнее нижнего"
-                    if forecast.total.get(2.5, 0) > 0.5
-                    else "низовой сценарий вероятнее",
+                    ". ".join(totals).replace("<b>", "<b>"),
                 ),
             )
         )
 
-    # 6. Обе забьют и индивидуальные тоталы
+    # Обе забьют и индивидуальные
     matrix = score_matrix(forecast.lam_home, forecast.lam_away, rho)
     both = sum(matrix[h][a] for h in range(1, len(matrix)) for a in range(1, len(matrix[h])))
-    individual = []
-    for label, values in (
-        (home_ru, forecast.home_goals),
-        (away_ru, forecast.away_goals),
-    ):
-        for line in (1.5, 2.5):
-            if line in values:
-                individual.append(
-                    "%s больше %s — %.0f%%"
-                    % (label, str(line).replace(".", ","), values[line] * 100)
-                )
+    individual = [
+        "%s больше %s — %.0f%%" % (label, str(line).replace(".", ","), values[line] * 100)
+        for label, values in ((home_ru, forecast.home_goals), (away_ru, forecast.away_goals))
+        for line in (1.5, 2.5)
+        if line in values
+    ]
     sections.append(
         (
             "Обе забьют и индивидуальные тоталы",
-            "<p>Обе команды забьют — <b>%.0f%%</b>. %s.</p>"
-            % (both * 100, "; ".join(individual) if individual else ""),
+            "<p>Обе команды забьют — <b>%.0f%%</b>.</p><p>%s.</p>"
+            % (both * 100, "; ".join(individual) if individual else "Данных мало"),
         )
     )
 
-    # 7. Фора
+    # Фора
     win_by_two = sum(
         matrix[h][a] for h in range(len(matrix)) for a in range(len(matrix[h])) if h - a >= 2
     )
-    away_not_lose = forecast.p_draw + forecast.p_away
     sections.append(
         (
             "Фора",
             "<p>Победа «%s» с разницей в два мяча и больше — <b>%.0f%%</b>. "
             "«%s» не проиграет (фора +1) — <b>%.0f%%</b>.</p>"
-            % (home_ru, win_by_two * 100, away_ru, away_not_lose * 100),
+            % (home_ru, win_by_two * 100, away_ru, (forecast.p_draw + forecast.p_away) * 100),
         )
     )
 
-    # 8. Углы и карточки
-    corners_text = ", ".join(
+    # Углы и карточки
+    corners = ", ".join(
         "больше %s — %.0f%%" % (str(line).replace(".", ","), forecast.corners[line] * 100)
         for line in (8.5, 9.5, 10.5)
         if line in forecast.corners
     )
-    cards_text = ", ".join(
+    cards = ", ".join(
         "больше %s — %.0f%%" % (str(line).replace(".", ","), forecast.yellow[line] * 100)
         for line in (3.5, 4.5, 5.5)
         if line in forecast.yellow
@@ -329,18 +395,17 @@ def build_narrative(
                 forecast.lam_corners_home,
                 away_ru,
                 forecast.lam_corners_away,
-                corners_text,
+                corners,
                 forecast.lam_yellow_home + forecast.lam_yellow_away,
                 home_ru,
                 forecast.lam_yellow_home,
                 away_ru,
                 forecast.lam_yellow_away,
-                cards_text,
+                cards,
             ),
         )
     )
 
-    # 9. Честная оговорка
     sections.append(
         (
             "Чего модель не знает",

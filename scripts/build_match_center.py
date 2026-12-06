@@ -277,10 +277,11 @@ def render_match(match, forecast, competition_name: str, history=None, rho: floa
             home_ru=to_russian(match["home_team"]),
             away_ru=to_russian(match["away_team"]),
             kickoff=kickoff,
-            home_matches=history["by_team"].get(match["home_team"], [])[:10],
-            away_matches=history["by_team"].get(match["away_team"], [])[:10],
+            home_matches=history["by_team"].get(match["home_team"], [])[:24],
+            away_matches=history["by_team"].get(match["away_team"], [])[:24],
             h2h=history["h2h"](match["home_team"], match["away_team"]),
             rho=rho,
+            name_of=to_russian,
         )
         content += '<h2 class="section-title">Разбор матча</h2>'
         for heading, paragraph in sections:
