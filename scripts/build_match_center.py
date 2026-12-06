@@ -366,6 +366,8 @@ def render_result(row, history=None, season=None, prediction=None, market=None) 
             away_matches=away_all,
             h2h=pair,
             result_text="Матч завершён: %s." % score,
+            home_goals=int(row["home_goals"] or 0),
+            away_goals=int(row["away_goals"] or 0),
             name_of=to_russian,
             referee=row["referee"],
             prediction=prediction,
