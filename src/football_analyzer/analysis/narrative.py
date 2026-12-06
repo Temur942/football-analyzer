@@ -96,7 +96,7 @@ def _summary(matches: list, team_key: str) -> dict:
     }
 
 
-def _form_section(team_ru: str, team_key: str, matches: list, lam: float) -> tuple[str, str]:
+def _form_section(team_ru: str, team_key: str, matches: list, lam: float | None) -> tuple[str, str]:
     overall = matches[:10]
     home = [m for m in matches if m["home_team"] == team_key][:10]
     away = [m for m in matches if m["away_team"] == team_key][:10]
@@ -122,10 +122,13 @@ def _form_section(team_ru: str, team_key: str, matches: list, lam: float) -> tup
     ]
     if data["streak"]:
         parts.append("Сейчас у команды %s." % data["streak"])
-    parts.append(
-        "В среднем %.2f забитых и %.2f пропущенных за матч; модель ждёт <b>%.2f</b> гола."
-        % (data["scored"] / data["played"], data["conceded"] / data["played"], lam)
+    average = "В среднем %.2f забитых и %.2f пропущенных за матч." % (
+        data["scored"] / data["played"],
+        data["conceded"] / data["played"],
     )
+    if lam is not None:
+        average += " Модель ждёт <b>%.2f</b> гола." % lam
+    parts.append(average)
 
     # Домашняя и гостевая серии — то, чего не видно в общей форме
     for _label, subset, venue in (("дома", home, "дома"), ("в гостях", away, "в гостях")):
@@ -449,4 +452,34 @@ def build_narrative(
             "результата. 18+</p>",
         )
     )
+    return sections
+
+
+def build_facts(
+    *,
+    home_key: str,
+    away_key: str,
+    home_ru: str,
+    away_ru: str,
+    kickoff: datetime,
+    home_matches: list,
+    away_matches: list,
+    h2h: list,
+    result_text: str,
+    name_of=None,
+) -> list[tuple[str, str]]:
+    """Разбор прошедшего матча: форма перед игрой, очные, итог.
+
+    Прогноз задним числом не считаем — модель уже знает результат. Только факты.
+    """
+    name_of = name_of or (lambda name: name)
+    before_home = [m for m in home_matches if m["kickoff_utc"] < kickoff][:10]
+    before_away = [m for m in away_matches if m["kickoff_utc"] < kickoff][:10]
+    before_h2h = [m for m in h2h if m["kickoff_utc"] < kickoff][:8]
+    sections = [
+        ("Итог", "<p>%s</p>" % result_text),
+        _form_section(home_ru, home_key, before_home, None),
+        _form_section(away_ru, away_key, before_away, None),
+        _h2h_section(home_key, away_key, home_ru, away_ru, before_h2h, name_of),
+    ]
     return sections

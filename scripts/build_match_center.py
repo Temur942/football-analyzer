@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from football_analyzer.analysis.forecast import MSK, build_forecast
-from football_analyzer.analysis.narrative import build_narrative
+from football_analyzer.analysis.narrative import build_facts, build_narrative
 from football_analyzer.analysis.service import CUP_PREFIXES, fit_all_models
 from football_analyzer.storage import db
 from football_analyzer.team_logos import team_html as team_logo_html
@@ -328,7 +328,7 @@ def old_match_robots(kickoff) -> str:
     return ""
 
 
-def render_result(row) -> str:
+def render_result(row, history=None) -> str:
     """Страница прошедшего матча: результат и честная пометка."""
     kickoff = row["kickoff_utc"].astimezone(MSK)
     home = html.escape(to_russian(row["home_team"]))
@@ -347,6 +347,27 @@ def render_result(row) -> str:
         % (html.escape(str(row["name_ru"])), kickoff.strftime("%d.%m %H:%M"), score, table)
     )
     title = "%s: результат матча %s" % (score, kickoff.strftime("%d.%m.%Y"))
+    if history is not None:
+        kickoff_raw = row["kickoff_utc"]
+        home_all = history["by_team"].get(row["home_team"], [])
+        away_all = history["by_team"].get(row["away_team"], [])
+        pair = history["h2h"](row["home_team"], row["away_team"])
+        facts = build_facts(
+            home_key=row["home_team"],
+            away_key=row["away_team"],
+            home_ru=to_russian(row["home_team"]),
+            away_ru=to_russian(row["away_team"]),
+            kickoff=kickoff_raw,
+            home_matches=home_all,
+            away_matches=away_all,
+            h2h=pair,
+            result_text="Матч завершён: %s." % score,
+            name_of=to_russian,
+        )
+        content += '<h2 class="section-title">Разбор матча</h2>'
+        for heading, paragraph in facts:
+            content += "<h3>%s</h3>%s" % (html.escape(heading), paragraph)
+
     return PAGE.format(
         title=html.escape(title),
         description=html.escape(
@@ -461,7 +482,9 @@ async def build() -> None:
             await pool.close()
         for row in archive:
             directory = match_dir / str(row["id"])
-            (directory / "index.html").write_text(render_result(row), encoding="utf-8")
+            (directory / "index.html").write_text(
+                render_result(row, history=history), encoding="utf-8"
+            )
 
     all_rows = []
     shown = 0
