@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>FOOTBALLINHO — статьи</title>
+    <link>https://footballinho.ru/blog/</link>
+    <description>Разборы футбольной аналитики и вероятностей</description>
+    <language>ru</language>
+    <item>
+      <title>Почему 0 голов при 2,1 xG — это нормально</title>
+      <link>https://footballinho.ru/blog/zero-goals-high-xg.html</link>
+      <guid>https://footballinho.ru/blog/zero-goals-high-xg.html</guid>
+      <pubDate>Fri, 20 Nov 2026 10:00:00 +0000</pubDate>
+      <description>Разбираем на числах, почему результат матча — плохой показатель качества игры, и что с этим делать.</description>
+    </item>
+    <item>
+      <title>Что мы узнали, сравнив модель с букмекерским рынком</title>
+      <link>https://footballinho.ru/blog/model-vs-market.html</link>
+      <guid>https://footballinho.ru/blog/model-vs-market.html</guid>
+      <pubDate>Fri, 20 Nov 2026 10:00:00 +0000</pubDate>
+      <description>Мы взяли 10 000 матчей с закрывающими коэффициентами и посчитали, кто точнее: модель или рынок. Результат оказался не в нашу пользу — и это важно.</description>
+    </item>
+    <item>
+      <title>Как мы проверяем точность прогнозов и почему показываем неудачные недели</title>
+      <link>https://footballinho.ru/blog/accuracy-ledger.html</link>
+      <guid>https://footballinho.ru/blog/accuracy-ledger.html</guid>
+      <pubDate>Fri, 20 Nov 2026 10:00:00 +0000</pubDate>
+      <description>Как устроена публичная проверка: какие матчи попадают в подсчёт, что считается попаданием и почему нельзя показывать только удачные прогнозы.</description>
+    </item>
+    <item>
+      <title>Тотал 2,5 в футболе: что это значит и как считается вероятность</title>
+      <link>https://footballinho.ru/blog/total-25.html</link>
+      <guid>https://footballinho.ru/blog/total-25.html</guid>
+      <pubDate>Fri, 13 Nov 2026 10:00:00 +0000</pubDate>
+      <description>Порог по сумме голов: как из ожидаемых голов получается 48,2 % и почему 55,6 % попаданий — не гарантия.</description>
+    </item>
+    <item>
+      <title>Как из 20 000 матчей получаются проценты: модель без «искусственного интеллекта»</title>
+      <link>https://footballinho.ru/blog/poisson-model.html</link>
+      <guid>https://footballinho.ru/blog/poisson-model.html</guid>
+      <pubDate>Fri, 13 Nov 2026 10:00:00 +0000</pubDate>
+      <description>Семь шагов от истории матчей до вероятности: сила команд, затухание, притяжение к среднему, Пуассон и поправка на низкие счета.</description>
+    </item>
+    <item>
+      <title>Углы и жёлтые карточки в футболе: как считается вероятность и почему часть линий скрыта</title>
+      <link>https://footballinho.ru/blog/corners-cards.html</link>
+      <guid>https://footballinho.ru/blog/corners-cards.html</guid>
+      <pubDate>Fri, 13 Nov 2026 10:00:00 +0000</pubDate>
+      <description>Отдельная математика для углов и карточек, публичные цифры по линиям 9,5 и 4,5 и причина, по которой часть линий скрыта.</description>
+    </item>
+  </channel>
+</rss>

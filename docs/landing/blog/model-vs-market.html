@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Что мы узнали, сравнив модель с букмекерским рынком — FOOTBALLINHO</title>
+<meta name="description" content="Мы взяли 10 000 матчей с закрывающими коэффициентами и посчитали, кто точнее: модель или рынок. Результат оказался не в нашу пользу — и это важно.">
+
+<link rel="canonical" href="https://footballinho.ru/blog/model-vs-market.html">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:site_name" content="FOOTBALLINHO">
+<meta property="og:url" content="https://footballinho.ru/blog/model-vs-market.html">
+<meta property="og:image" content="https://footballinho.ru/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:title" content="Что мы узнали, сравнив модель с букмекерским рынком">
+<meta property="og:description" content="Мы взяли 10 000 матчей с закрывающими коэффициентами и посчитали, кто точнее: модель или рынок. Результат оказался не в нашу пользу — и это важно.">
+<meta property="article:published_time" content="2026-11-20">
+<link rel="stylesheet" href="../fonts/onest.css">
+<meta name="yandex-verification" content="2d7c2dde8b71028d">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Что мы узнали, сравнив модель с букмекерским рынком", "description": "Мы взяли 10 000 матчей с закрывающими коэффициентами и посчитали, кто точнее: модель или рынок. Результат оказался не в нашу пользу — и это важно.", "datePublished": "2026-11-20", "dateModified": "2026-11-20", "inLanguage": "ru-RU", "mainEntityOfPage": "https://footballinho.ru/blog/model-vs-market.html", "author": {"@type": "Organization", "name": "FOOTBALLINHO"}, "publisher": {"@type": "Organization", "name": "FOOTBALLINHO", "url": "https://footballinho.ru/"}}</script>
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="/">FOOTBALLINHO</a>
+  <nav>
+    <a href="/blog/">Статьи</a>
+    <a href="/about.html">О сервисе</a>
+    <a href="/#prices">Тарифы</a>
+    <a class="cta" href="https://t.me/footballizator_bot?start=ch_site">Открыть бота</a>
+  </nav>
+</header>
+<main>
+<article class="post">
+<p class="muted">20.11.2026</p>
+<h1>Что мы узнали, сравнив модель с букмекерским рынком</h1>
+<p>Идея простая: взять исторические матчи с коэффициентами, посчитать вероятности рынка и сравнить с моделью по метрике Brier. Меньше — лучше.</p>
+<h2>Как считали</h2>
+<p>Скачали 10 830 матчей из 13 лиг за три сезона: закрывающие коэффициенты (средние по рынку), счёт, даты. Сопоставили с нашей базой по названиям команд — сшилось 89%.</p>
+<p>Модель обучали только на матчах до 1 июня 2026 года, проверяли на 1 442 матчах после. Это принципиально: если обучать на всём, модель «знает» результаты и сравнение ничего не значит.</p>
+<h2>Результат</h2>
+<p>1X2: модель 0,6135 против рынка 0,5904.</p>
+<p>Тотал 2,5: модель 0,2473 против рынка 0,2393.</p>
+<p>Рынок точнее на обоих рынках. Разрыв небольшой — 3–4%, но устойчивый.</p>
+<h2>Почему так</h2>
+<p>Букмекеры считают не только голы, но и составы, травмы, мотивацию, деньги в линии. У нас — история матчей и математика. В такой ситуации проиграть 3% — ожидаемо.</p>
+<h2>Что это меняет</h2>
+<p>Мы не обещаем «обыграть букмекера» и не продаём ставки. Наш продукт — понятные вероятности и автоматизация: человек получает раскладку по матчу, не тратя час на таблицы.</p>
+<h2>Что попробовали и что не сработало</h2>
+<p>Добавили xG в оценки силы. Стало хуже: 0,6197 против 0,6135 на 493 матчах. Причина — данных мало: xG был только у части сезона. К вопросу вернёмся, когда накопится история.</p>
+<div class="card">
+  <h3>Полная раскладка — в боте</h3>
+  <p>Углы, карточки, голы каждой команды и вероятный счёт по 20 соревнованиям.
+     Прогноз приходит за 5 часов до матча.</p>
+  <p><a class="button" href="https://t.me/footballizator_bot?start=ch_site">Открыть бота</a></p>
+  <p class="muted"><a href="/match-center/">Все матчи и вероятности — в матч-центре</a> ·
+  <a href="/guide/">Разборы: xG, тоталы, форма</a> ·
+  <a href="/table/">Таблицы</a>
+    <a href="/archive/">Архив</a> · <a href="/schedule/">Расписание</a> ·
+  <a href="/results/">Результаты</a></p>
+</div>
+</article>
+</main>
+<footer>
+  <p>18+. Материалы — аналитика и вероятности, а не призыв к ставкам.</p>
+  <p>Индивидуальный предприниматель Хидиров Темур Орифжонович</p>
+  <p>ИНН 021904477296 · ОГРНИП 326860000090564 · khidrov@yandex.ru</p>
+  <p>
+    <a href="/offer.html">Оферта</a> ·
+    <a href="/terms.html">Соглашение</a> ·
+    <a href="/privacy.html">Политика ПД</a> ·
+    <a href="/consent.html">Согласие</a> ·
+    <a href="/rights.html">Права</a> ·
+    <a href="/cookies.html">Cookie</a> ·
+    <a href="#" data-cookie-settings>Настройки cookie</a>
+  </p>
+</footer>
+</body>
+</html>
