@@ -30,6 +30,14 @@ RESULT_GENITIVE = {
 }
 
 
+def _russian_decimals(sections: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Русская десятичная запятая; в таблицах есть даты — их не трогаем."""
+    return [
+        (heading, re.sub(r"(\d)\.(\d)", r"\1,\2", body) if "<table" not in body else body)
+        for heading, body in sections
+    ]
+
+
 def _plural(number: int, one: str, few: str, many: str) -> str:
     if number % 10 == 1 and number % 100 != 11:
         return one
@@ -438,11 +446,7 @@ def build_narrative(
         )
     )
 
-    # Русская десятичная запятая: в таблицах есть даты, их не трогаем.
-    sections = [
-        (heading, re.sub(r"(\d)\.(\d)", r"\1,\2", body) if "<table" not in body else body)
-        for heading, body in sections
-    ]
+    sections = _russian_decimals(sections)
 
     sections.append(
         (
@@ -482,4 +486,4 @@ def build_facts(
         _form_section(away_ru, away_key, before_away, None),
         _h2h_section(home_key, away_key, home_ru, away_ru, before_h2h, name_of),
     ]
-    return sections
+    return _russian_decimals(sections)
