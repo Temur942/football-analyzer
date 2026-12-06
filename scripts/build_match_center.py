@@ -400,6 +400,28 @@ def render_result(row, history=None, season=None, prediction=None, market=None) 
     )
 
 
+async def _alias_coverage(pool) -> float:
+    """Доля матчей рынка, находящих свою пару. Ниже 95% — сигнал тревоги."""
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT count(*) AS total, count(m.id) AS matched
+              FROM market_odds o
+              LEFT JOIN team_aliases ha ON ha.competition_id = o.competition
+               AND ha.source_name = o.home_team
+              LEFT JOIN team_aliases aa ON aa.competition_id = o.competition
+               AND aa.source_name = o.away_team
+              LEFT JOIN matches m ON m.competition_id = o.competition
+               AND m.home_team = ha.our_name AND m.away_team = aa.our_name
+               AND m.status = 'finished'
+               AND abs(m.kickoff_utc::date - o.match_date) <= 1
+            """
+        )
+    total = int(row["total"] or 0)
+    matched = int(row["matched"] or 0)
+    return matched / total if total else 1.0
+
+
 async def _load_season(pool) -> dict:
     """Таблицы текущего сезона и средние по турнирам (углы, ЖК)."""
     async with pool.acquire() as conn:
@@ -468,14 +490,15 @@ async def _load_predictions(pool, ids: list[int]) -> dict[int, dict]:
     return result
 
 
-async def _load_market(pool, ids: list[int]) -> dict[int, tuple[float, float, float]]:
+async def _load_market(pool, ids: list[int]) -> dict[int, dict]:
     """Средние коэффициенты рынка → вероятности без маржи."""
     if not ids:
         return {}
     async with pool.acquire() as conn:
         rows = await conn.fetch(
             """
-            SELECT m.id AS match_id, o.avg_home, o.avg_draw, o.avg_away
+            SELECT m.id AS match_id, o.avg_home, o.avg_draw, o.avg_away,
+                   o.over25, o.under25
               FROM matches m
               JOIN team_aliases ha ON ha.competition_id = m.competition_id
                AND ha.our_name = m.home_team
@@ -489,11 +512,15 @@ async def _load_market(pool, ids: list[int]) -> dict[int, tuple[float, float, fl
             """,
             ids,
         )
-    result: dict[int, tuple[float, float, float]] = {}
+    result: dict[int, dict] = {}
     for row in rows:
         raw = [1 / float(row["avg_home"]), 1 / float(row["avg_draw"]), 1 / float(row["avg_away"])]
         total = sum(raw)
-        result[int(row["match_id"])] = (raw[0] / total, raw[1] / total, raw[2] / total)
+        entry: dict = {"1x2": (raw[0] / total, raw[1] / total, raw[2] / total)}
+        if row["over25"] and row["under25"]:
+            over, under = 1 / float(row["over25"]), 1 / float(row["under25"])
+            entry["over25"] = over / (over + under)
+        result[int(row["match_id"])] = entry
     return result
 
 
@@ -587,7 +614,15 @@ async def build() -> None:
         try:
             archive = await db.matches_for_archive(pool, stale)
             predictions = await _load_predictions(pool, stale)
-            market = await _load_market(pool, stale)
+            coverage = await _alias_coverage(pool)
+            if coverage < 0.95:
+                print(
+                    "ВНИМАНИЕ: сшивка с рынком %.1f%% (порог 95%%) — блок рынка пропущен"
+                    % (coverage * 100)
+                )
+                market = {}
+            else:
+                market = await _load_market(pool, stale)
         finally:
             await pool.close()
         for row in archive:

@@ -302,6 +302,7 @@ def _league_section(competition_name: str, averages: dict, forecast: Forecast) -
 def _market_section(
     prediction: dict | None, market: dict | None, home_goals: int, away_goals: int
 ) -> tuple[str, str]:
+    """Что говорила модель, что рынок и что случилось — исход и тотал."""
     actual = (
         OUTCOMES[0]
         if home_goals > away_goals
@@ -309,7 +310,11 @@ def _market_section(
         if home_goals == away_goals
         else OUTCOMES[2]
     )
-    parts = []
+    total_goals = home_goals + away_goals
+    over_actual = total_goals > 2.5
+
+    model_lines: list[str] = []
+    verdicts: list[str] = []
     if prediction:
         probs = [
             float(prediction.get("p_home", 0)),
@@ -317,19 +322,47 @@ def _market_section(
             float(prediction.get("p_away", 0)),
         ]
         pick = OUTCOMES[probs.index(max(probs))]
-        parts.append("Модель: П1 %.0f%% · Х %.0f%% · П2 %.0f%%." % tuple(p * 100 for p in probs))
         short = {"победа хозяев": "хозяев", "ничья": "ничью", "победа гостей": "гостей"}[pick]
-        parts.append(
-            "Модель ставила на %s — %s." % (short, "верно" if pick == actual else "ошиблась")
+        model_lines.append("П1 %.0f%% · Х %.0f%% · П2 %.0f%%." % tuple(p * 100 for p in probs))
+        verdicts.append(
+            "исход — модель ставила на %s, %s" % (short, "верно" if pick == actual else "ошиблась")
         )
+        totals = prediction.get("total") or {}
+        if "2.5" in totals:
+            model_over = float(totals["2.5"])
+            model_lines.append("Тотал 2,5 больше — %.0f%%." % (model_over * 100))
+            verdicts.append(
+                "тотал — модель ждала %s, %s"
+                % (
+                    "больше" if model_over > 0.5 else "меньше",
+                    "верно" if (model_over > 0.5) == over_actual else "ошиблась",
+                )
+            )
+
+    market_lines: list[str] = []
     if market:
-        parts.append(
-            "Рынок: П1 %.0f%% · Х %.0f%% · П2 %.0f%% (без маржи)."
-            % (market[0] * 100, market[1] * 100, market[2] * 100)
+        h, d, a = market["1x2"]
+        market_lines.append("П1 %.0f%% · Х %.0f%% · П2 %.0f%%" % (h * 100, d * 100, a * 100))
+        if "over25" in market:
+            market_lines.append("тотал 2,5 больше — %.0f%%" % (market["over25"] * 100))
+
+    if not model_lines and not market_lines:
+        return ("Модель и рынок", "<p>Прогноз и коэффициенты на этот матч не сохранились.</p>")
+
+    parts = []
+    if model_lines:
+        parts.append("Модель: %s" % " ".join(model_lines))
+    if market_lines:
+        parts.append("Рынок: %s (без маржи)." % "; ".join(market_lines))
+    text = "<p>%s</p>" % " ".join(parts)
+    if verdicts:
+        text += "<p>По факту (%d:%d, %s): %s.</p>" % (
+            home_goals,
+            away_goals,
+            "больше 2,5" if over_actual else "меньше 2,5",
+            "; ".join(verdicts),
         )
-    if not parts:
-        return ("Модель и рынок", "<p>Прогноз на этот матч не сохранился.</p>")
-    return ("Модель и рынок", "<p>%s</p><p>Фактический исход — %s.</p>" % (" ".join(parts), actual))
+    return ("Модель и рынок", text)
 
 
 def _russian_decimals(sections: list[tuple[str, str]]) -> list[tuple[str, str]]:

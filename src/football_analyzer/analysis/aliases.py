@@ -66,6 +66,8 @@ MANUAL = {
     ("eng-championship", "Stoke"): "Stoke City",
     ("eng-championship", "Swansea"): "Swansea City",
     ("eng-championship", "Cardiff"): "Cardiff City",
+    ("eng-championship", "West Ham"): "West Ham United",
+    ("eng-championship", "Wolves"): "Wolverhampton Wanderers",
     ("esp-la-liga", "La Coruna"): "Deportivo",
     ("esp-la-liga", "Ath Bilbao"): "Athletic Club",
     ("esp-la-liga", "Ath Madrid"): "Atlético Madrid",
