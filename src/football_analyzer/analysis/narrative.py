@@ -81,7 +81,7 @@ def _form_block(
 def build_narrative(
     forecast: Forecast,
     *,
-    competition_name: str,
+    competition_name: str = "",
     home_key: str,
     away_key: str,
     home_ru: str,
