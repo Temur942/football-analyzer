@@ -10,6 +10,7 @@ Legalbet берёт интервью, составы и травмы — так�
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from football_analyzer.analysis.forecast import MSK, Forecast
@@ -107,9 +108,8 @@ def _form_section(team_ru: str, team_key: str, matches: list, lam: float) -> tup
 
     data = _summary(overall, team_key)
     parts = [
-        "«%s» в последних %d %s: <b>%d В · %d Н · %d П</b>, мячи %d:%d."
+        "В последних %d %s: <b>%d В · %d Н · %d П</b>, мячи %d:%d."
         % (
-            team_ru,
             data["played"],
             _plural(data["played"], "матче", "матчах", "матчах"),
             data["wins"],
@@ -133,18 +133,21 @@ def _form_section(team_ru: str, team_key: str, matches: list, lam: float) -> tup
             continue
         sub = _summary(subset, team_key)
         parts.append(
-            "%s в последних %d %s: %d В · %d Н · %d П, мячи %d:%d."
+            "%s: %d В · %d Н · %d П, мячи %d:%d в последних %d %s."
             % (
                 "Дома" if venue == "дома" else "В гостях",
-                sub["played"],
-                _plural(sub["played"], "домашнем матче", "домашних матчах", "домашних матчах")
-                if venue == "дома"
-                else _plural(sub["played"], "гостевом матче", "гостевых матчах", "гостевых матчах"),
                 sub["wins"],
                 sub["draws"],
                 sub["losses"],
                 sub["scored"],
                 sub["conceded"],
+                sub["played"],
+                _plural(
+                    sub["played"],
+                    "домашнем матче" if venue == "дома" else "гостевом матче",
+                    "домашних матчах" if venue == "дома" else "гостевых матчах",
+                    "домашних матчах" if venue == "дома" else "гостевых матчах",
+                ),
             )
         )
         if sub["losses"] == 0:
@@ -431,6 +434,12 @@ def build_narrative(
             ),
         )
     )
+
+    # Русская десятичная запятая: в таблицах есть даты, их не трогаем.
+    sections = [
+        (heading, re.sub(r"(\d)\.(\d)", r"\1,\2", body) if "<table" not in body else body)
+        for heading, body in sections
+    ]
 
     sections.append(
         (
