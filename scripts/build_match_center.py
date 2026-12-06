@@ -453,7 +453,17 @@ async def _load_predictions(pool, ids: list[int]) -> dict[int, dict]:
             "SELECT match_id, payload FROM predictions WHERE match_id = ANY($1::bigint[])",
             ids,
         )
-    return {int(row["match_id"]): row["payload"] for row in rows}
+    result: dict[int, dict] = {}
+    for row in rows:
+        payload = row["payload"]
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except ValueError:
+                continue
+        if isinstance(payload, dict):
+            result[int(row["match_id"])] = payload
+    return result
 
 
 async def _load_market(pool, ids: list[int]) -> dict[int, tuple[float, float, float]]:
