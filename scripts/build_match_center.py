@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 
+from football_analyzer.analysis.aliases import coverage_ok
 from football_analyzer.analysis.forecast import MSK, build_forecast
 from football_analyzer.analysis.narrative import build_facts, build_narrative
 from football_analyzer.analysis.service import CUP_PREFIXES, fit_all_models
@@ -615,7 +616,7 @@ async def build() -> None:
             archive = await db.matches_for_archive(pool, stale)
             predictions = await _load_predictions(pool, stale)
             coverage = await _alias_coverage(pool)
-            if coverage < 0.95:
+            if not coverage_ok(coverage):
                 print(
                     "ВНИМАНИЕ: сшивка с рынком %.1f%% (порог 95%%) — блок рынка пропущен"
                     % (coverage * 100)

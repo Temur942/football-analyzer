@@ -11,6 +11,9 @@ import difflib
 import re
 import unicodedata
 
+# Ниже этого покрытия алиасы считаются сломанными: цена ошибки —
+# неверное сравнение с рынком на всех страницах.
+MIN_COVERAGE = 0.95
 MIN_SCORE = 0.75
 MIN_MARGIN = 0.05
 
@@ -148,3 +151,8 @@ def match_all(
             else:
                 unmatched.append((competition, name))
     return rows, unmatched
+
+
+def coverage_ok(value: float) -> bool:
+    """Достаточно ли покрытие, чтобы публиковать сравнение с рынком."""
+    return value >= MIN_COVERAGE

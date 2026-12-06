@@ -1,6 +1,6 @@
 """Тесты сопоставления названий: ошибка здесь искажает сравнение с рынком."""
 
-from football_analyzer.analysis.aliases import match_all, similarity
+from football_analyzer.analysis.aliases import MIN_COVERAGE, coverage_ok, match_all, similarity
 
 
 def test_man_united_is_not_city():
@@ -42,3 +42,10 @@ def test_ambiguous_name_is_rejected():
 def test_subset_names_match():
     assert similarity("Brighton", "Brighton & Hove Albion") >= 0.75
     assert similarity("Tottenham", "Tottenham Hotspur") >= 0.75
+
+
+def test_coverage_threshold():
+    assert coverage_ok(1.0)
+    assert coverage_ok(MIN_COVERAGE)
+    assert not coverage_ok(MIN_COVERAGE - 0.01)
+    assert not coverage_ok(0.888)

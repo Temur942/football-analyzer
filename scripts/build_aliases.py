@@ -14,10 +14,8 @@ from __future__ import annotations
 import asyncio
 import os
 
-from football_analyzer.analysis.aliases import match_all
+from football_analyzer.analysis.aliases import MIN_COVERAGE, coverage_ok, match_all
 from football_analyzer.storage import db
-
-MIN_COVERAGE = 0.95
 
 
 async def main() -> None:
@@ -71,7 +69,7 @@ async def main() -> None:
     coverage = matched / total if total else 0.0
     print("покрытие по парам: %d/%d = %.1f%%" % (matched, total, coverage * 100))
 
-    if coverage < MIN_COVERAGE:
+    if not coverage_ok(coverage):
         print("ОТКАЗ: покрытие ниже %.0f%%, база не изменена" % (MIN_COVERAGE * 100))
         await pool.close()
         return
