@@ -1,6 +1,6 @@
 {
   "note": "Соревнования, которые ведёт бот. Ключ espn проверяется scripts/check_sources.py на живом API (бесплатно). Ключ fbref понадобится для статистики (угловые, ЖК) — названия должны совпадать со страницей https://fbref.com/en/comps/, которую soccerdata читает браузером. Пока проверены только espn-ключи.",
-  "updated": "2026-10-30",
+  "updated": "2026-12-08",
   "season_start": "Aug",
   "season_end": "May",
   "competitions": [
@@ -171,6 +171,34 @@
       "tier": 1,
       "espn": "fifa.friendly",
       "fbref": "International Friendlies"
+    },
+    {
+      "id": "gre-super-league",
+      "name_ru": "Суперлига Греции",
+      "country": "Greece",
+      "tier": 1,
+      "espn": "gre.1"
+    },
+    {
+      "id": "bel-pro-league",
+      "name_ru": "Про Лига (Бельгия)",
+      "country": "Belgium",
+      "tier": 1,
+      "espn": "bel.1"
+    },
+    {
+      "id": "aut-bundesliga",
+      "name_ru": "Бундеслига (Австрия)",
+      "country": "Austria",
+      "tier": 1,
+      "espn": "aut.1"
+    },
+    {
+      "id": "swe-allsvenskan",
+      "name_ru": "Аллсвенскан (Швеция)",
+      "country": "Sweden",
+      "tier": 1,
+      "espn": "swe.1"
     }
   ]
 }

@@ -43,7 +43,12 @@ async def apply_schema(pool: asyncpg.Pool, directory: Path = SCHEMA_DIR) -> list
     Повторный запуск безопасен: каждая миграция аддитивная
     (IF NOT EXISTS / ADD COLUMN IF NOT EXISTS).
     """
-    files = await asyncio.to_thread(lambda: sorted(directory.glob("*.sql")))
+    # Файлы, начинающиеся с точки, — не миграции: macOS при упаковке через tar
+    # кладёт рядом служебные ._имя.sql с бинарным содержимым, и чтение падало
+    # на UnicodeDecodeError (08.12.2026, копия на сервер не с Mac).
+    files = await asyncio.to_thread(
+        lambda: sorted(p for p in directory.glob("*.sql") if not p.name.startswith("."))
+    )
     if not files:
         raise RuntimeError("не найдено ни одного файла схемы в %s" % directory)
     # Чтение файлов — блокирующая операция, уводим в поток, чтобы не вешать цикл.
@@ -85,17 +90,83 @@ async def upsert_competitions(pool: asyncpg.Pool, competitions: list[Competition
     return len(competitions)
 
 
+def match_identity(fixture: Fixture) -> tuple[str, str]:
+    """Чем матч опознаётся в базе.
+
+    Если источник дал свой id игры — только он. Время начала и написание
+    названий в ключ не входят: при переносе матча или переименовании команды
+    они меняются, и матч превращался в дубль (проверено 08.12.2026: 71 пара
+    строк с одинаковым source_game_id, 14 из них — предстоящие матчи).
+
+    Ключ расписания остаётся запасным вариантом для источников без id игры.
+    """
+    if fixture.source_game_id:
+        return ("source_game_id", fixture.source_game_id)
+    return ("dedupe_key", fixture.dedupe_key)
+
+
 async def upsert_fixtures(pool: asyncpg.Pool, fixtures: list[Fixture]) -> tuple[int, int]:
     """Записать матчи. Возвращает (новых, обновлённых).
 
-    Повторный проход не создаёт дубликатов: ключ dedupe_key уникален,
-    а конфликт обновляет время, статус и id в источнике.
+    Матч с id игры из источника обновляется по этому id, а не по ключу
+    расписания: перенос времени больше не создаёт вторую строку.
     """
     new_count = 0
     updated_count = 0
     async with pool.acquire() as conn, conn.transaction():
         for fixture in fixtures:
-            row = await conn.fetchrow(
+            kind, value = match_identity(fixture)
+            existing_id: int | None = None
+            if kind == "source_game_id":
+                existing_id = await conn.fetchval(
+                    "SELECT id FROM matches WHERE source_game_id = $1 ORDER BY id LIMIT 1", value
+                )
+            if existing_id is None and kind == "dedupe_key":
+                existing_id = await conn.fetchval(
+                    "SELECT id FROM matches WHERE dedupe_key = $1", value
+                )
+
+            if existing_id is not None:
+                await conn.execute(
+                    """
+                    UPDATE matches
+                       SET competition_id = $2,
+                           season = $3,
+                           kickoff_utc = $4,
+                           home_team = $5,
+                           away_team = $6,
+                           status = $7,
+                           source = $8,
+                           source_game_id = $9,
+                           dedupe_key = CASE
+                               WHEN NOT EXISTS (
+                                   SELECT 1 FROM matches m
+                                    WHERE m.dedupe_key = $10 AND m.id <> $1
+                               ) THEN $10
+                               ELSE dedupe_key
+                           END,
+                           home_goals = COALESCE($11, home_goals),
+                           away_goals = COALESCE($12, away_goals),
+                           updated_at = now()
+                     WHERE id = $1
+                    """,
+                    existing_id,
+                    fixture.competition_id,
+                    fixture.season,
+                    fixture.kickoff_utc,
+                    fixture.home_team,
+                    fixture.away_team,
+                    fixture.status,
+                    fixture.source,
+                    fixture.source_game_id,
+                    fixture.dedupe_key,
+                    fixture.home_goals,
+                    fixture.away_goals,
+                )
+                updated_count += 1
+                continue
+
+            await conn.execute(
                 """
                 INSERT INTO matches (
                     competition_id, season, kickoff_utc, home_team, away_team,
@@ -109,7 +180,6 @@ async def upsert_fixtures(pool: asyncpg.Pool, fixtures: list[Fixture]) -> tuple[
                     home_goals = COALESCE(EXCLUDED.home_goals, matches.home_goals),
                     away_goals = COALESCE(EXCLUDED.away_goals, matches.away_goals),
                     updated_at = now()
-                RETURNING (xmax = 0) AS inserted
                 """,
                 fixture.competition_id,
                 fixture.season,
@@ -123,10 +193,7 @@ async def upsert_fixtures(pool: asyncpg.Pool, fixtures: list[Fixture]) -> tuple[
                 fixture.home_goals,
                 fixture.away_goals,
             )
-            if row["inserted"]:
-                new_count += 1
-            else:
-                updated_count += 1
+            new_count += 1
     return new_count, updated_count
 
 
