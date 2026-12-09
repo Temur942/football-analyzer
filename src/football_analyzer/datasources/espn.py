@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 
 import aiohttp
 
-from football_analyzer.models import Competition, Fixture, season_of
+from football_analyzer.models import Competition, Fixture, season_for
 
 log = logging.getLogger(__name__)
 
@@ -85,7 +85,7 @@ def parse_event(event: dict, competition: Competition) -> Fixture | None:
 
     return Fixture(
         competition_id=competition.id,
-        season=season_of(kickoff),
+        season=season_for(competition, kickoff),
         kickoff_utc=kickoff.astimezone(UTC),
         home_team=home_name,
         away_team=away_name,

@@ -29,7 +29,18 @@ class Competition(BaseModel):
     fbref: str | None = None
     season_start: str = "Aug"
     season_end: str = "May"
+    # "split" — сезон с июля по июнь (Европа), "calendar" — календарный год
+    # (Аллсвенскан, чемпионаты Скандинавии и Америки). Метка сезона попадает
+    # в заголовки страниц и в ключ расписания, поэтому её нельзя «придумывать».
+    season_style: str = "split"
     is_active: bool = True
+
+
+def season_for(competition: Competition, moment: datetime) -> str:
+    """Метка сезона для матча по правилу соревнования."""
+    if competition.season_style == "calendar":
+        return str(moment.year)
+    return season_of(moment)
 
 
 class Fixture(BaseModel):

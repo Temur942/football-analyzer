@@ -198,7 +198,8 @@
       "name_ru": "Аллсвенскан (Швеция)",
       "country": "Sweden",
       "tier": 1,
-      "espn": "swe.1"
+      "espn": "swe.1",
+      "season_style": "calendar"
     }
   ]
 }
