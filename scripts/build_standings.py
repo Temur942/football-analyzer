@@ -147,17 +147,28 @@ async def build() -> None:
 
     async with pool.acquire() as conn:
         latest_season = await conn.fetchval("SELECT max(season) FROM matches")
+        # У каждой лиги свой последний сезон: Аллсвенскан играет календарный год,
+        # и общая метка «max(season)» ставила ей чужой сезон в заголовок.
+        latest_by_competition = {
+            row["competition_id"]: row["season"]
+            for row in await conn.fetch(
+                "SELECT competition_id, max(season) AS season FROM matches"
+                " WHERE status = 'finished' GROUP BY competition_id"
+            )
+        }
         matches = await conn.fetch(
-            "SELECT competition_id, home_team, away_team, home_goals, away_goals, kickoff_utc"
-            " FROM matches WHERE season = $1 AND status = 'finished'"
-            " AND home_goals IS NOT NULL ORDER BY kickoff_utc",
-            latest_season,
+            "SELECT competition_id, season, home_team, away_team,"
+            " home_goals, away_goals, kickoff_utc"
+            " FROM matches WHERE status = 'finished'"
+            " AND home_goals IS NOT NULL ORDER BY kickoff_utc"
         )
     upcoming = await db.upcoming_matches(pool, 14)
     await pool.close()
 
     by_competition: dict[str, list] = {}
     for row in matches:
+        if row["season"] != latest_by_competition.get(row["competition_id"]):
+            continue
         by_competition.setdefault(row["competition_id"], []).append(row)
 
     upcoming_by_competition: dict[str, list] = {}
@@ -170,6 +181,7 @@ async def build() -> None:
         name_ru = getattr(competition, "name_ru", competition_id)
         if not competition_id or competition_id.startswith(CUP_PREFIXES):
             continue
+        season = latest_by_competition.get(competition_id) or latest_season
         rows = build_table(by_competition.get(competition_id, []))
         if len(rows) < 4:
             continue
@@ -246,14 +258,14 @@ async def build() -> None:
             "<table><thead><tr><th>#</th><th>Команда</th><th>И</th><th>В</th><th>Н</th>"
             "<th>П</th><th>Голы</th><th>±</th><th>О</th><th>Форма</th></tr></thead>"
             "<tbody>%s</tbody></table>%s"
-            % (html.escape(name_ru), season_label(latest_season), "".join(table_rows), next_block)
+            % (html.escape(name_ru), season_label(season), "".join(table_rows), next_block)
         )
 
         table_ld = json.dumps(
             {
                 "@context": "https://schema.org",
                 "@type": "ItemList",
-                "name": "Турнирная таблица %s %s" % (name_ru, season_label(latest_season)),
+                "name": "Турнирная таблица %s %s" % (name_ru, season_label(season)),
                 "itemListElement": [
                     {"@type": "ListItem", "position": index, "name": to_russian(item["team"])}
                     for index, item in enumerate(rows[:20], start=1)
@@ -267,7 +279,7 @@ async def build() -> None:
         path.write_text(
             PAGE.format(
                 title="Турнирная таблица %s %s — FOOTBALLINHO"
-                % (html.escape(name_ru), season_label(latest_season)),
+                % (html.escape(name_ru), season_label(season)),
                 description="%s: турнирная таблица, очки, разница мячей, форма команд "
                 "и вероятности на ближайшие матчи. 18+" % name_ru,
                 canonical="%s/table/%s/" % (BASE_URL, slug),
@@ -279,13 +291,13 @@ async def build() -> None:
         cards.append(
             '<a class="card" href="/table/%s/">'
             '<h3>%s</h3><p class="muted">%s · команд: %d</p></a>'
-            % (slug, html.escape(name_ru), season_label(latest_season), len(rows))
+            % (slug, html.escape(name_ru), season_label(season), len(rows))
         )
 
     index_content = (
         "<h1>Турнирные таблицы</h1>"
         '<p class="muted">Сезон %s. Выберите турнир.</p>'
-        '<div class="grid">%s</div>' % (season_label(latest_season), "".join(cards))
+        '<div class="grid">%s</div>' % (season_label(season), "".join(cards))
     )
     index_path = OUT / "index.html"
     index_path.write_text(
