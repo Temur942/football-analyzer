@@ -111,6 +111,67 @@ def build_table(matches: list) -> list[dict]:
     return rows
 
 
+def _avg(values: list) -> float | None:
+    clean = [v for v in values if v is not None]
+    return sum(clean) / len(clean) if clean else None
+
+
+def _pct(part: int, whole: int) -> float | None:
+    return part / whole if whole else None
+
+
+def league_averages(rows: list[dict]) -> dict:
+    """Средние по лиге за сезон — база для сравнения на странице команды."""
+    goals = [r["home_goals"] + r["away_goals"] for r in rows]
+    corners = [
+        (r["home_corners"] or 0) + (r["away_corners"] or 0)
+        for r in rows
+        if r["home_corners"] is not None and r["away_corners"] is not None
+    ]
+    cards = [
+        (r["home_yellow"] or 0) + (r["away_yellow"] or 0)
+        for r in rows
+        if r["home_yellow"] is not None and r["away_yellow"] is not None
+    ]
+    return {
+        "goals": _avg(goals),
+        "over25": _pct(sum(1 for g in goals if g > 2.5), len(goals)),
+        "btts": _pct(
+            sum(1 for r in rows if r["home_goals"] > 0 and r["away_goals"] > 0), len(rows)
+        ),
+        "corners": _avg(corners),
+        "cards": _avg(cards),
+    }
+
+
+def team_stats(team: str, rows: list[dict]) -> dict:
+    """Числа команды за сезон: голы, тоталы, углы, карточки."""
+    played = [r for r in rows if team in (r["home_team"], r["away_team"])]
+    scored = [r["home_goals"] if r["home_team"] == team else r["away_goals"] for r in played]
+    conceded = [r["away_goals"] if r["home_team"] == team else r["home_goals"] for r in played]
+    totals = [s + c for s, c in zip(scored, conceded, strict=True)]
+    corners = [
+        (r["home_corners"] if r["home_team"] == team else r["away_corners"])
+        for r in played
+        if (r["home_corners"] if r["home_team"] == team else r["away_corners"]) is not None
+    ]
+    cards = [
+        (r["home_yellow"] if r["home_team"] == team else r["away_yellow"])
+        for r in played
+        if (r["home_yellow"] if r["home_team"] == team else r["away_yellow"]) is not None
+    ]
+    return {
+        "played": len(played),
+        "scored": _avg(scored),
+        "conceded": _avg(conceded),
+        "over25": _pct(sum(1 for g in totals if g > 2.5), len(totals)),
+        "btts": _pct(sum(1 for s, c in zip(scored, conceded, strict=True) if s > 0 and c > 0),
+                     len(totals)),
+        "corners": _avg(corners),
+        "cards": _avg(cards),
+    }
+
+
 async def build() -> None:
     pool = await db.connect(os.environ["DATABASE_URL"])
     competitions = {getattr(c, "id", ""): getattr(c, "name_ru", "") for c in load_competitions()}
@@ -119,17 +180,27 @@ async def build() -> None:
 
     async with pool.acquire() as conn:
         latest = await conn.fetchval("SELECT max(season) FROM matches")
+        # У каждой лиги свой последний сезон (Аллсвенскан играет календарный год),
+        # поэтому общий max(season) сюда не годится.
+        latest_by_competition = {
+            row["competition_id"]: row["season"]
+            for row in await conn.fetch(
+                "SELECT competition_id, max(season) AS season FROM matches"
+                " WHERE status = 'finished' GROUP BY competition_id"
+            )
+        }
         finished = await conn.fetch(
-            "SELECT id, competition_id, home_team, away_team, home_goals, away_goals, kickoff_utc"
-            " FROM matches WHERE season = $1 AND status = 'finished'"
-            " AND home_goals IS NOT NULL ORDER BY kickoff_utc",
-            latest,
+            "SELECT id, competition_id, season, home_team, away_team, home_goals, away_goals,"
+            " home_corners, away_corners, home_yellow, away_yellow, kickoff_utc"
+            " FROM matches WHERE status = 'finished'"
+            " AND home_goals IS NOT NULL ORDER BY kickoff_utc"
         )
     await pool.close()
 
-    season_label = latest.replace("-", "/")
     by_competition: dict[str, list] = {}
     for row in finished:
+        if row["season"] != latest_by_competition.get(row["competition_id"]):
+            continue
         by_competition.setdefault(row["competition_id"], []).append(dict(row))
 
     upcoming_by_team: dict[str, list] = {}
@@ -145,6 +216,8 @@ async def build() -> None:
         position = {item["team"]: index for index, item in enumerate(table, start=1)}
         name = competitions.get(competition_id, competition_id)
         comp_slug = competition_id
+        season_label = (latest_by_competition.get(competition_id) or latest).replace("-", "/")
+        league_stats = league_averages(rows)
 
         teams = {row["home_team"] for row in rows} | {row["away_team"] for row in rows}
         for team in teams:
@@ -218,6 +291,53 @@ async def build() -> None:
                     )
                 )
 
+            st = team_stats(team, rows)
+
+            def num(value: float | None, fmt: str = "%.2f") -> str:
+                return "—" if value is None else fmt % value
+
+            def pct(value: float | None) -> str:
+                return "—" if value is None else "%.0f%%" % (value * 100)
+
+            stat_rows = [
+                ("Матчей сыграно", "%d" % st["played"], "%d" % len(rows)),
+                ("Забито за матч", num(st["scored"]), num(league_stats["goals"])),
+                ("Пропущено за матч", num(st["conceded"]), num(league_stats["goals"])),
+                ("Матчи с ТБ 2,5", pct(st["over25"]), pct(league_stats["over25"])),
+                ("Матчи «обе забьют»", pct(st["btts"]), pct(league_stats["btts"])),
+                ("Угловых за матч",
+                 num(st["corners"], "%.1f"), num(league_stats["corners"], "%.1f")),
+                ("Жёлтых за матч",
+                 num(st["cards"], "%.1f"), num(league_stats["cards"], "%.1f")),
+            ]
+            stats_html = (
+                '<h2 class="section-title">Статистика сезона</h2>'
+                "<table><thead><tr><th>Показатель</th><th>%s</th>"
+                "<th>В среднем по лиге</th></tr></thead><tbody>%s</tbody></table>"
+                % (
+                    html.escape(russian),
+                    "".join(
+                        "<tr><td>%s</td><td><b>%s</b></td><td>%s</td></tr>" % row
+                        for row in stat_rows
+                    ),
+                )
+            )
+            intro_html = (
+                "<p>%s в сезоне %s провёл %d матчей: <b>%s</b> забитых и <b>%s</b> пропущенных "
+                "за игру, матчи с ТБ 2,5 — <b>%s</b>, «обе забьют» — <b>%s</b>. "
+                "Средняя результативность лиги — %s гола за матч.</p>"
+                % (
+                    html.escape(russian),
+                    season_label,
+                    st["played"],
+                    num(st["scored"]),
+                    num(st["conceded"]),
+                    pct(st["over25"]),
+                    pct(st["btts"]),
+                    num(league_stats["goals"]),
+                )
+            )
+
             wins = sum(
                 1
                 for row in results
@@ -236,6 +356,8 @@ async def build() -> None:
                     if place
                     else ""
                 )
+                + intro_html
+                + stats_html
                 + "<p>Последние 10 матчей: <b>%d</b> побед, <b>%d</b> ничьих, "
                 "<b>%d</b> поражений.</p>"
                 % (wins, draws, losses)
