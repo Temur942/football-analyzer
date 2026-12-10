@@ -727,8 +727,10 @@ async def _create_payment_order(
     email = await db.email_for(pool, chat_id)
     receipt = build_receipt(email, price, days, settings.yookassa_tax_system) if email else None
 
+    # Строка платежа создаётся до обращения к ЮKassa: если API упадёт, причина
+    # останется в базе (status failed + error_text), а не только в логе.
+    row_id = await db.create_payment(pool, chat_id, days, price)
     try:
-        row_id = await db.create_payment(pool, chat_id, days, price)
         async with aiohttp.ClientSession() as session:
             payment = await create_payment(
                 session,
@@ -741,16 +743,18 @@ async def _create_payment_order(
                 days=days,
                 receipt=receipt,
             )
-        await db.attach_payment_id(pool, row_id, str(payment["id"]))
-        if email:
-            await db.set_payment_contact(pool, row_id, email)
         url = (payment.get("confirmation") or {}).get("confirmation_url")
         if not url:
             raise RuntimeError("ЮKassa не вернула ссылку на оплату")
+        await db.attach_payment_id(pool, row_id, str(payment["id"]))
+        if email:
+            await db.set_payment_contact(pool, row_id, email)
     except Exception as exc:  # noqa: BLE001
-        log.error("не удалось создать платёж: %s", exc)
+        log.exception("не удалось создать платёж (строка %s): %s", row_id, exc)
+        await db.fail_payment(pool, row_id, str(exc))
         await target.answer(
-            "Не получилось создать платёж. Попробуйте ещё раз через минуту или напишите @khid71."
+            "Не получилось создать платёж. Попробуйте ещё раз через минуту — "
+            "если повторится, напишите @khid71, разберусь по номеру платежа %d." % row_id
         )
         return
 

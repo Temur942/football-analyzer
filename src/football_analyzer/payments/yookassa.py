@@ -24,6 +24,23 @@ class YooKassaError(RuntimeError):
     """Ошибка платёжного сервиса с понятным текстом для лога."""
 
 
+def describe_error(status: int, data: dict[str, Any] | None) -> str:
+    """Короткий и однозначный текст ошибки API для лога и таблицы платежей.
+
+    Нужен, чтобы причина неудачи читалась без похода в логи: «HTTP 400,
+    invalid_request, Receipt is missing» сразу говорит, что чинить.
+    """
+    payload = data or {}
+    parts = ["HTTP %d" % status]
+    code = str(payload.get("code") or "").strip()
+    description = str(payload.get("description") or "").strip()
+    if code:
+        parts.append(code)
+    if description:
+        parts.append(description)
+    return ", ".join(parts)
+
+
 def _auth(shop_id: str, secret_key: str) -> BasicAuth:
     return BasicAuth(shop_id, secret_key, encoding="utf-8")
 
@@ -56,9 +73,7 @@ async def create_payment(
     ) as response:
         data = await response.json(content_type=None)
         if response.status >= 300:
-            raise YooKassaError(
-                "создание платежа: HTTP %d, %s" % (response.status, data.get("description") or data)
-            )
+            raise YooKassaError("создание платежа: " + describe_error(response.status, data))
         return data
 
 
@@ -75,9 +90,7 @@ async def fetch_payment(
     ) as response:
         data = await response.json(content_type=None)
         if response.status >= 300:
-            raise YooKassaError(
-                "статус платежа: HTTP %d, %s" % (response.status, data.get("description") or data)
-            )
+            raise YooKassaError("статус платежа: " + describe_error(response.status, data))
         return data
 
 

@@ -1003,18 +1003,23 @@ async def _pay_test(dsn: str, args) -> tuple[str, str]:
             if email
             else None
         )
-        async with aiohttp.ClientSession() as session:
-            data = await create_payment(
-                session,
-                shop_id=settings.yookassa_shop_id or "",
-                secret_key=settings.yookassa_secret_key or "",
-                amount_rub=args.amount,
-                description="FOOTBALLINHO: подписка %d дней" % args.days,
-                return_url=settings.yookassa_return_url or "https://footballinho.ru/thanks.html",
-                chat_id=args.chat_id,
-                days=args.days,
-                receipt=receipt,
-            )
+        try:
+            async with aiohttp.ClientSession() as session:
+                data = await create_payment(
+                    session,
+                    shop_id=settings.yookassa_shop_id or "",
+                    secret_key=settings.yookassa_secret_key or "",
+                    amount_rub=args.amount,
+                    description="FOOTBALLINHO: подписка %d дней" % args.days,
+                    return_url=settings.yookassa_return_url or "https://footballinho.ru/thanks.html",
+                    chat_id=args.chat_id,
+                    days=args.days,
+                    receipt=receipt,
+                )
+        except Exception as exc:  # noqa: BLE001
+            # Причина должна остаться в базе, а не только в выводе консоли.
+            await db.fail_payment(pool, row_id, str(exc))
+            raise
         if email:
             await db.set_payment_contact(pool, row_id, email)
         payment_id = str(data.get("id") or "")

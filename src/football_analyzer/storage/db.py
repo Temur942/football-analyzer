@@ -1049,6 +1049,25 @@ async def create_payment(pool: asyncpg.Pool, chat_id: int, days: int, amount: in
         )
 
 
+async def fail_payment(pool: asyncpg.Pool, row_id: int, error: str) -> None:
+    """Пометить платёж неудачным и сохранить причину.
+
+    Статус pending оставлять нельзя: по нему pay-poll снова и снова спрашивает
+    ЮKassa про платёж, которого не существует. Текст ошибки — в error_text,
+    чтобы разбор шёл по базе, а не по логам (правило «доказательство — строка»).
+    """
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE payments
+               SET status = 'failed', error_text = $2, error_at = now()
+             WHERE id = $1 AND status = 'pending'
+            """,
+            row_id,
+            error[:500],
+        )
+
+
 async def attach_payment_id(pool: asyncpg.Pool, row_id: int, yookassa_id: str) -> None:
     async with pool.acquire() as conn:
         await conn.execute(
