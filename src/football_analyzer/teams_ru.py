@@ -536,6 +536,22 @@ TEAMS_RU.update({
     'Wrexham': 'Рексем',
 })
 
+# Клубы, у которых транслит давал мусор («Портсмоутх», «Еиупспор», «Хертха Берлин»).
+TEAMS_RU.update({
+    "Portsmouth": "Портсмут",
+    "Viborg FF": "Виборг",
+    "Odense Boldklub": "Оденсе",
+    "Lyngby Boldklub": "Люнгбю",
+    "Sønderjyske Fodbold": "Сённерйюске",
+    "Silkeborg IF": "Силькеборг",
+    "AC Horsens": "Хорсенс",
+    "SV Darmstadt 98": "Дармштадт 98",
+    "Eyupspor": "Эюпспор",
+    "Hertha Berlin": "Герта Берлин",
+    "Telstar": "Тельстар",
+})
+
+
 def transliterate(name: str) -> str:
     """Простая транслитерация: читаемо, но не «перевод»."""
     result = []
