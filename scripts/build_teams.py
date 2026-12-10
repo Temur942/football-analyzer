@@ -133,14 +133,23 @@ def league_averages(rows: list[dict]) -> dict:
         for r in rows
         if r["home_yellow"] is not None and r["away_yellow"] is not None
     ]
+    goals_avg = _avg(goals)
+    corners_avg = _avg(corners)
+    cards_avg = _avg(cards)
     return {
-        "goals": _avg(goals),
+        # «на команду» — чтобы сравнивать с числами одной команды, а не с суммой
+        # двух: иначе у команды 6,1 угла против «11,1 по лиге» и сравнение врёт.
+        "goals": goals_avg,
+        "goals_team": goals_avg / 2 if goals_avg is not None else None,
         "over25": _pct(sum(1 for g in goals if g > 2.5), len(goals)),
         "btts": _pct(
             sum(1 for r in rows if r["home_goals"] > 0 and r["away_goals"] > 0), len(rows)
         ),
-        "corners": _avg(corners),
-        "cards": _avg(cards),
+        "corners": corners_avg,
+        "corners_team": corners_avg / 2 if corners_avg is not None else None,
+        "cards": cards_avg,
+        "cards_team": cards_avg / 2 if cards_avg is not None else None,
+        "matches": len(rows),
     }
 
 
@@ -294,26 +303,25 @@ async def build() -> None:
             st = team_stats(team, rows)
 
             def num(value: float | None, fmt: str = "%.2f") -> str:
-                return "—" if value is None else fmt % value
+                return "—" if value is None else (fmt % value).replace(".", ",")
 
             def pct(value: float | None) -> str:
                 return "—" if value is None else "%.0f%%" % (value * 100)
 
             stat_rows = [
-                ("Матчей сыграно", "%d" % st["played"], "%d" % len(rows)),
-                ("Забито за матч", num(st["scored"]), num(league_stats["goals"])),
-                ("Пропущено за матч", num(st["conceded"]), num(league_stats["goals"])),
+                ("Забито за матч", num(st["scored"]), num(league_stats["goals_team"])),
+                ("Пропущено за матч", num(st["conceded"]), num(league_stats["goals_team"])),
                 ("Матчи с ТБ 2,5", pct(st["over25"]), pct(league_stats["over25"])),
                 ("Матчи «обе забьют»", pct(st["btts"]), pct(league_stats["btts"])),
                 ("Угловых за матч",
-                 num(st["corners"], "%.1f"), num(league_stats["corners"], "%.1f")),
+                 num(st["corners"], "%.1f"), num(league_stats["corners_team"], "%.1f")),
                 ("Жёлтых за матч",
-                 num(st["cards"], "%.1f"), num(league_stats["cards"], "%.1f")),
+                 num(st["cards"], "%.1f"), num(league_stats["cards_team"], "%.1f")),
             ]
             stats_html = (
                 '<h2 class="section-title">Статистика сезона</h2>'
                 "<table><thead><tr><th>Показатель</th><th>%s</th>"
-                "<th>В среднем по лиге</th></tr></thead><tbody>%s</tbody></table>"
+                "<th>Лига, на команду</th></tr></thead><tbody>%s</tbody></table>"
                 % (
                     html.escape(russian),
                     "".join(
