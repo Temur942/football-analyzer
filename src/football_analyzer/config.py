@@ -36,6 +36,8 @@ class Settings(BaseSettings):
         description="база API MAX (platform-api2 требует сертификат Минцифры)",
     )
     max_admin_ids: str = Field(default="", description="ID админов MAX через запятую")
+    # Строковый id бота в MAX (вид id0..._bot), нужен для ссылок на бота.
+    max_id: str = Field(default="", description="id бота MAX для ссылок")
     # Закрытая бета: пускаем только админов и подписчиков. Выключить, когда
     # оплата заработает и бот откроется всем.
     closed_beta: bool = True

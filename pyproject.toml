@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "aiogram>=3.13,<4",
+    # MAX (max.ru): основной мессенджер с 14.12.2026
+    "aiomax>=2.12,<3",
     "apscheduler>=3.10,<4",
     "soccerdata>=1.7",
     "scipy>=1.11",
@@ -57,7 +59,7 @@ warn_redundant_casts = true
 
 [[tool.mypy.overrides]]
 # У этих пакетов нет py.typed / стабов.
-module = ["apscheduler.*", "soccerdata.*", "asyncpg.*", "scipy.*", "PIL.*"]
+module = ["apscheduler.*", "soccerdata.*", "asyncpg.*", "scipy.*", "PIL.*", "aiomax.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
