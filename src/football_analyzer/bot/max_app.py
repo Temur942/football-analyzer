@@ -253,7 +253,7 @@ async def poll_payments(pool: asyncpg.Pool) -> None:
                     """
                     UPDATE max_users
                        SET paid_until = GREATEST(COALESCE(paid_until, now()), now())
-                                      + ($2 || ' days')::interval,
+                                      + make_interval(days => $2),
                            updated_at = now()
                      WHERE chat_id = $1
                     """,

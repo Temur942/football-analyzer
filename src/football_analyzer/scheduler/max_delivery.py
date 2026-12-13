@@ -34,7 +34,7 @@ async def recipients(pool: asyncpg.Pool) -> list[int]:
             SELECT chat_id FROM max_users
              WHERE consent_at IS NOT NULL
                AND (paid_until > now()
-                    OR created_at > now() - ($1 || ' days')::interval)
+                    OR created_at > now() - make_interval(days => $1))
              ORDER BY chat_id
             """,
             TRIAL_DAYS,
