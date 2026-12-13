@@ -27,6 +27,15 @@ class Settings(BaseSettings):
 
     bot_token: str = Field(default="", description="токен Telegram-бота")
     bot_admin_ids: str = Field(default="", description="ID админов через запятую")
+    # MAX (max.ru): основной мессенджер с 14.12.2026. Telegram живёт только через
+    # амстердамский узел туннеля, поэтому бот переезжает в MAX.
+    # Токен выдаёт business.max.ru → Чат-боты → Настройки.
+    max_bot_token: str = Field(default="", description="токен бота MAX")
+    max_api_url: str = Field(
+        default="https://botapi.max.ru",
+        description="база API MAX (platform-api2 требует сертификат Минцифры)",
+    )
+    max_admin_ids: str = Field(default="", description="ID админов MAX через запятую")
     # Закрытая бета: пускаем только админов и подписчиков. Выключить, когда
     # оплата заработает и бот откроется всем.
     closed_beta: bool = True
