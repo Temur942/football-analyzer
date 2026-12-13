@@ -115,7 +115,7 @@ async def send_forecasts(bot: Bot, chat_id: int) -> int:
         rows = await db.upcoming_matches(pool, 3)
         if not rows:
             await bot.send_message("На ближайшие дни матчей нет. Загляните позже.",
-                                   chat_id=chat_id, keyboard=main_menu())
+                                   user_id=chat_id, keyboard=main_menu())
             return 0
         model = await fit_all_models(pool)
     finally:
@@ -138,7 +138,7 @@ async def send_forecasts(bot: Bot, chat_id: int) -> int:
             away_team=row["away_team"],
             kickoff_utc=row["kickoff_utc"],
         )
-        await bot.send_message(render_text(forecast, row["name_ru"]), chat_id=chat_id,
+        await bot.send_message(render_text(forecast, row["name_ru"]), user_id=chat_id,
                                format="html", keyboard=main_menu())
         sent += 1
         if sent >= 3:
@@ -146,7 +146,7 @@ async def send_forecasts(bot: Bot, chat_id: int) -> int:
     if sent == 0:
         await bot.send_message(
             "По ближайшим матчам пока не хватает истории для расчёта.",
-            chat_id=chat_id, keyboard=main_menu())
+            user_id=chat_id, keyboard=main_menu())
     return sent
 
 
@@ -196,15 +196,15 @@ def build_app() -> Bot:
             await send_forecasts(bot, chat_id)
             return
         if payload == "tariffs":
-            await cb.answer()
+            await cb.answer(notification="Тарифы")
             await cb.send(TARIFFS, keyboard=main_menu(), format="html")
             return
         if payload == "about":
-            await cb.answer()
+            await cb.answer(notification="О проекте")
             await cb.send(ABOUT, keyboard=main_menu(), format="html")
             return
         if payload == "status":
-            await cb.answer()
+            await cb.answer(notification="Ваша подписка")
             paid = row["paid_until"]
             text = ("Подписка активна до %s" % paid.strftime("%d.%m.%Y")) if paid else \
                 "Подписки нет. Первые 3 дня бесплатно — нажмите «Тарифы»."
