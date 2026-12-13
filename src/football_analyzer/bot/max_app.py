@@ -68,6 +68,12 @@ TARIFFS = (
 
 TARIFF_PRICES = {7: 149, 30: 499, 90: 1199}
 
+PAUSE_TEXT = (
+    "<b>Оплата временно недоступна</b>\n\n"
+    "Платёжный сервис приостановил приём платежей. Действующие подписки работают, "
+    "автопродления нет. Вопросы — через этот бот."
+)
+
 # Кто ждёт ввода email: user_id -> срок подписки в днях.
 PENDING_EMAIL: dict[int, int] = {}
 
@@ -335,9 +341,16 @@ def build_app() -> Bot:
             return
         if payload == "tariffs":
             await cb.answer(notification="Тарифы")
+            if get_settings().payments_paused:
+                await cb.send(PAUSE_TEXT, keyboard=tariffs_menu())
+                return
             await cb.send(TARIFFS, keyboard=tariffs_menu())
             return
         if payload.startswith("buy:"):
+            if get_settings().payments_paused:
+                await cb.answer(notification="Оплата приостановлена")
+                await cb.send(PAUSE_TEXT, keyboard=main_menu())
+                return
             days = int(payload.split(":", 1)[1])
             if days not in TARIFF_PRICES:
                 await cb.answer(notification="Неизвестный тариф")

@@ -8,7 +8,7 @@ from __future__ import annotations
 METRIKA_ID = "114174484"
 
 # Ссылка на бота с меткой источника: бот запишет source=site.
-BOT_LINK = "https://t.me/footballizator_bot?start=ch_site"
+BOT_LINK = "https://max.ru/id021904477296_3_bot?start=ch_site"
 
 SNIPPET = """<!-- Yandex.Metrika counter: загружается только после согласия на cookie -->
 <script type="text/javascript">
@@ -26,7 +26,7 @@ SNIPPET = """<!-- Yandex.Metrika counter: загружается только п
         ym(%(id)s, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
 
         document.addEventListener('click', function (event) {
-            var link = event.target.closest && event.target.closest('a[href*="t.me/footballizator_bot"]');
+            var link = event.target.closest && event.target.closest('a[href*="max.ru/id021904477296_3_bot"]');
             if (link && window.ym) {
                 window.ym(%(id)s, 'reachGoal', 'to_bot');
             }

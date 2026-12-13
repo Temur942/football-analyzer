@@ -17,13 +17,14 @@ from pathlib import Path
 
 from football_analyzer.analysis.forecast import MSK, build_forecast
 from football_analyzer.analysis.service import CUP_PREFIXES, fit_all_models
+from football_analyzer.bot_link import bot_url
 from football_analyzer.storage import db
 from football_analyzer.teams_ru import to_russian
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "landing"
 BASE_URL = "https://footballinho.ru"
-BOT_URL = "https://t.me/footballizator_bot?start=ch_site"
+BOT_URL = bot_url("ch_site")
 
 PAGE = """<!doctype html>
 <html lang="ru">

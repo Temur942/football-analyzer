@@ -738,7 +738,7 @@ async def _create_payment_order(
                 secret_key=settings.yookassa_secret_key or "",
                 amount_rub=price,
                 description="Подписка Football Analyzer, %d дней" % days,
-                return_url=settings.yookassa_return_url or "https://t.me/footballizator_bot",
+                return_url=settings.yookassa_return_url or "https://max.ru/id021904477296_3_bot",
                 chat_id=chat_id,
                 days=days,
                 receipt=receipt,

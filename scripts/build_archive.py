@@ -12,6 +12,7 @@ import html
 import os
 from pathlib import Path
 
+from football_analyzer.bot_link import bot_url
 from football_analyzer.competitions import load_competitions
 from football_analyzer.storage import db
 from football_analyzer.team_logos import team_html
@@ -20,7 +21,7 @@ from football_analyzer.team_slug import team_slug
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "landing" / "archive"
 BASE = "https://footballinho.ru"
-BOT = "https://t.me/footballizator_bot?start=ch_site"
+BOT = bot_url("ch_site")
 CURRENT_SEASONS_BACK = 3
 
 PAGE = """<!doctype html>

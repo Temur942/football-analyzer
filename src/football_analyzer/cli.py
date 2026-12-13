@@ -1126,7 +1126,7 @@ def cmd_add_partner(args: argparse.Namespace) -> int:
         print("ОШИБКА: %s" % exc, file=sys.stderr)
         return EXIT_PROBLEM
     print("Партнёр сохранён: %s" % slug)
-    print("Ссылка для аудитории: https://t.me/footballizator_bot?start=ch_%s" % slug)
+    print("Ссылка для аудитории: https://max.ru/id021904477296_3_bot?start=ch_%s" % slug)
     return EXIT_OK
 
 

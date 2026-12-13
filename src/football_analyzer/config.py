@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     yookassa_tax_system: int | None = None
     yookassa_shop_id: str = ""
     yookassa_secret_key: str = ""
-    yookassa_return_url: str = "https://t.me/footballizator_bot"
+    yookassa_return_url: str = "https://max.ru/id021904477296_3_bot"
 
     # --- Подписка ---
     subscription_price_rub: int = Field(default=499, ge=0)

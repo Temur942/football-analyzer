@@ -44,7 +44,7 @@ TEMPLATE = """<!doctype html>
     <a href="/archive/">Архив</a>
     <a href="/match-center/">Матч-центр</a>
     <a href="/blog/">Статьи</a>
-    <a class="cta" href="https://t.me/footballizator_bot?start=ch_site">Открыть бота</a>
+    <a class="cta" href="https://max.ru/id021904477296_3_bot?start=ch_site">Открыть бота</a>
   </nav>
 </header>
 <main class="legal">

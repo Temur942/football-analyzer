@@ -13,13 +13,14 @@ from pathlib import Path
 
 from football_analyzer.analysis.forecast import MSK, build_forecast
 from football_analyzer.analysis.service import CUP_PREFIXES, fit_all_models
+from football_analyzer.bot_link import bot_url
 from football_analyzer.storage import db
 from football_analyzer.team_logos import team_html
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "landing" / "p"
 BASE = "https://footballinho.ru"
-BOT = "https://t.me/footballizator_bot"
+BOT = bot_url()
 
 PAGE = """<!doctype html>
 <html lang="ru">

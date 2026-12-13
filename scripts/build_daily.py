@@ -16,6 +16,7 @@ from football_analyzer.analysis.forecast import MSK, build_forecast
 from football_analyzer.analysis.narrative import build_narrative
 from football_analyzer.analysis.poisson import score_matrix
 from football_analyzer.analysis.service import CUP_PREFIXES, fit_all_models
+from football_analyzer.bot_link import bot_url
 from football_analyzer.competitions import load_competitions
 from football_analyzer.media.card import render_forecast_card
 from football_analyzer.storage import db
@@ -25,7 +26,7 @@ from football_analyzer.teams_ru import to_russian
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "landing" / "today"
 BASE = "https://footballinho.ru"
-BOT = "https://t.me/footballizator_bot?start=ch_site"
+BOT = bot_url("ch_site")
 
 TOP = (
     "rus-premier-league",

@@ -181,7 +181,7 @@ async def publish_next(bot: object, pool: asyncpg.Pool, channel_id: str) -> bool
             text = built["text"]
             card_data = built
 
-    bot_url = "https://t.me/footballizator_bot"
+    bot_url = "https://max.ru/id021904477296_3_bot"
     if card_data is not None:
         bot_url += "?start=match_%d" % card_data["match_id"]
     site_url = "https://footballinho.ru/?utm_source=telegram&utm_medium=channel&utm_campaign=post"

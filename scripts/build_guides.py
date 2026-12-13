@@ -10,10 +10,12 @@ from __future__ import annotations
 import html
 from pathlib import Path
 
+from football_analyzer.bot_link import bot_url
+
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "landing" / "guide"
 BASE_URL = "https://footballinho.ru"
-BOT_URL = "https://t.me/footballizator_bot?start=ch_site"
+BOT_URL = bot_url("ch_site")
 
 PAGE = """<!doctype html>
 <html lang="ru">

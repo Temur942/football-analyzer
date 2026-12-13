@@ -25,7 +25,7 @@
     <a href="/live/">Live</a>
     <a href="/match-center/">Матч-центр</a>
     <a href="/blog/">Статьи</a>
-    <a class="cta" href="https://t.me/footballizator_bot?start=ch_site">Открыть бота</a>
+    <a class="cta" href="https://max.ru/id021904477296_3_bot?start=ch_site">Открыть бота</a>
   </nav>
 </header>
 
@@ -54,7 +54,7 @@
       <p><input id="link" type="text" readonly style="width:100%"></p>
       <p>
         <button class="button" id="copy" type="button">Скопировать</button>
-        <a class="button" id="share" href="#" target="_blank" rel="noopener">Отправить в Telegram</a>
+        <a class="button" id="share" href="#" target="_blank" rel="noopener">Открыть в MAX</a>
       </p>
       <p class="muted" id="status"></p>
     </div>
@@ -67,7 +67,7 @@
   <p>18+. Материалы — аналитика и вероятности, а не призыв к ставкам.</p>
   <p>Индивидуальный предприниматель Хидиров Темур Орифжонович</p>
   <p>ИНН 021904477296 · ОГРНИП 326860000090564 · khidrov@yandex.ru</p>
-  <p><a href="https://t.me/footballinho_ru">Канал в Telegram</a></p>
+  <p><a href="https://max.ru/id021904477296_3_bot">Бот в MAX</a></p>
 </footer>
 
 <script>
@@ -79,11 +79,9 @@ const status = document.getElementById('status');
 document.getElementById('make').addEventListener('click', function () {
   const id = idInput.value.replace(/\D/g, '');
   if (!id) { status.textContent = 'Введите цифровой ID из команды /myid'; return; }
-  const link = 'https://t.me/footballizator_bot?start=ref_' + id;
+  const link = 'https://max.ru/id021904477296_3_bot?start=ref_' + id;
   linkInput.value = link;
-  document.getElementById('share').href =
-    'https://t.me/share/url?url=' + encodeURIComponent(link) +
-    '&text=' + encodeURIComponent('Вероятности футбольных матчей за 5 часов до начала. Попробуй 3 дня бесплатно.');
+  document.getElementById('share').href = link;
   result.hidden = false;
   status.textContent = '';
 });

@@ -10,12 +10,13 @@ import json
 from pathlib import Path
 
 from football_analyzer.blog import Post, load_posts, render_body
+from football_analyzer.bot_link import bot_url
 
 ROOT = Path(__file__).resolve().parent.parent
 BLOG_DIR = ROOT / "docs" / "blog"
 OUT_DIR = ROOT / "docs" / "landing" / "blog"
 SITE = "https://footballinho.ru"
-BOT_URL = "https://t.me/footballizator_bot?start=ch_site"
+BOT_URL = bot_url("ch_site")
 
 HEAD = """<!doctype html>
 <html lang="ru">
