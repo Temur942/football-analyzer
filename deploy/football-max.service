@@ -1,0 +1,17 @@
+[Unit]
+Description=[stage] MAX-бот Футболиньо (long polling)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=football
+Group=football
+WorkingDirectory=/var/www/football-analyzer-stage
+EnvironmentFile=/etc/football-analyzer/stage.env
+ExecStart=/var/www/football-analyzer-stage/.venv/bin/python -m football_analyzer.bot.max_app
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
