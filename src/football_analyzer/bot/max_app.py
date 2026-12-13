@@ -23,6 +23,7 @@ from football_analyzer.analysis.forecast import CUP_PREFIXES, build_forecast, re
 from football_analyzer.analysis.service import fit_all_models
 from football_analyzer.config import get_settings
 from football_analyzer.payments.yookassa import build_receipt, create_payment, fetch_payment
+from football_analyzer.scheduler.max_delivery import delivery_loop
 from football_analyzer.storage import db
 
 log = logging.getLogger("max_app")
@@ -287,7 +288,12 @@ def build_app() -> Bot:
     async def on_ready() -> None:
         me = await bot.get_me()
         bot.pool = await db.connect(settings.require_database_url())
+
+        async def send_to(chat_id: int, text: str) -> None:
+            await bot.send_message(text, user_id=chat_id, format="html")
+
         asyncio.create_task(payment_loop(bot.pool))
+        asyncio.create_task(delivery_loop(bot.pool, send_to))
         log.info("MAX: бот @%s, id %s", me.username, me.user_id)
 
     @bot.on_command("start")
