@@ -1,0 +1,30 @@
+[Unit]
+Description=[stage] матч-центр: пересборка страниц
+
+[Service]
+Type=oneshot
+User=football
+WorkingDirectory=/var/www/football-analyzer-stage
+EnvironmentFile=/etc/football-analyzer/prod.env
+Environment=APP_ENV=stage
+
+# Порядок важен. Сборщики перезаписывают страницы целиком, поэтому вставки
+# (счётчик Метрики, реквизиты, хлебные крошки) должны идти ПОСЛЕ них.
+# До 21.12.2026 inject_* стояли в середине: страницы таблиц, расписаний,
+# команд, результатов и архива собирались после вставок и оставались без
+# счётчика Метрики — то есть поисковый трафик на них не учитывался вовсе.
+ExecStart=/var/www/football-analyzer-stage/.venv/bin/python scripts/build_match_center.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/build_standings.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/build_schedule.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/build_results.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/build_teams.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/build_archive.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/build_partners.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/build_betting_center.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/build_daily.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/sync_live.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/inject_metrika.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/inject_compliance.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/inject_accuracy.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/inject_breadcrumbs.py
+ExecStartPost=/var/www/football-analyzer-stage/.venv/bin/python scripts/inject_requisites.py
