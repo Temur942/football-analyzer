@@ -141,6 +141,25 @@ def build_table(matches: list) -> list[dict]:
     return rows
 
 
+# В новом формате еврокубков общий этап — 8 матчей на команду. Дальше идут
+# стыковые матчи, и таблица превратилась бы в кашу, поэтому берём первые 8 туров.
+CUP_PHASE_MATCHES = 8
+
+
+def build_cup_table(matches: list, limit: int = CUP_PHASE_MATCHES) -> list[dict]:
+    """Таблица общего этапа еврокубка: не больше limit матчей на команду."""
+    phase = []
+    played: dict[str, int] = {}
+    for row in sorted(matches, key=lambda item: item["kickoff_utc"]):
+        home, away = row["home_team"], row["away_team"]
+        if played.get(home, 0) >= limit or played.get(away, 0) >= limit:
+            continue
+        phase.append(row)
+        played[home] = played.get(home, 0) + 1
+        played[away] = played.get(away, 0) + 1
+    return build_table(phase)
+
+
 async def build() -> None:
     pool = await db.connect(os.environ["DATABASE_URL"])
     competitions = load_competitions()
@@ -180,13 +199,23 @@ async def build() -> None:
     for competition in competitions:
         competition_id = getattr(competition, "id", "")
         name_ru = getattr(competition, "name_ru", competition_id)
-        if not competition_id or competition_id.startswith(CUP_PREFIXES):
+        if not competition_id:
+            continue
+        is_cup = competition_id.startswith(CUP_PREFIXES)
+        # У сборных и товарищеских турниров «общий этап» смысла не имеет:
+        # таблицу строим только по клубным еврокубкам.
+        if is_cup and not competition_id.startswith("uefa-"):
             continue
         season = latest_by_competition.get(competition_id) or latest_season
-        rows = build_table(by_competition.get(competition_id, []))
+        rows = (
+            build_cup_table(by_competition.get(competition_id, []))
+            if is_cup
+            else build_table(by_competition.get(competition_id, []))
+        )
         if len(rows) < 4:
             continue
         slug = slugify(competition_id)
+        stage = "общего этапа " if is_cup else ""
 
         table_rows = []
         for index, item in enumerate(rows, start=1):
@@ -253,20 +282,20 @@ async def build() -> None:
         )
 
         content = (
-            "<h1>Турнирная таблица %s %s</h1>"
+            "<h1>Таблица %s%s %s</h1>"
             '<p class="muted">Очки, разница мячей и форма по последним 5 матчам. '
             "Пересчитывается автоматически.</p>"
             "<table><thead><tr><th>#</th><th>Команда</th><th>И</th><th>В</th><th>Н</th>"
             "<th>П</th><th>Голы</th><th>±</th><th>О</th><th>Форма</th></tr></thead>"
             "<tbody>%s</tbody></table>%s"
-            % (html.escape(name_ru), season_label(season), "".join(table_rows), next_block)
+            % (stage, html.escape(name_ru), season_label(season), "".join(table_rows), next_block)
         )
 
         table_ld = json.dumps(
             {
                 "@context": "https://schema.org",
                 "@type": "ItemList",
-                "name": "Турнирная таблица %s %s" % (name_ru, season_label(season)),
+                "name": "Таблица %s%s %s" % (stage, name_ru, season_label(season)),
                 "itemListElement": [
                     {"@type": "ListItem", "position": index, "name": to_russian(item["team"])}
                     for index, item in enumerate(rows[:20], start=1)
@@ -279,10 +308,11 @@ async def build() -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             PAGE.format(
-                title="Турнирная таблица %s %s — FOOTBALLINHO"
-                % (html.escape(name_ru), season_label(season)),
-                description="%s: турнирная таблица, очки, разница мячей, форма команд "
-                "и вероятности на ближайшие матчи. 18+" % name_ru,
+                title="Таблица %s%s %s — FOOTBALLINHO"
+                % (stage, html.escape(name_ru), season_label(season)),
+                description="%s: таблица %s, очки, разница мячей, форма команд "
+                "и вероятности на ближайшие матчи. 18+"
+                % (name_ru, "общего этапа" if is_cup else "турнирная"),
                 canonical="%s/table/%s/" % (BASE_URL, slug),
                 content=content,
                 bot=BOT_URL,
