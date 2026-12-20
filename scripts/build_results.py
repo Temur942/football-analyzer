@@ -20,6 +20,7 @@ from football_analyzer.bot_link import bot_url
 from football_analyzer.competitions import load_competitions
 from football_analyzer.storage import db
 from football_analyzer.team_logos import team_html
+from football_analyzer.team_slug import team_slug
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "landing" / "results"
@@ -118,23 +119,29 @@ def verdict(match: dict, payload: dict | None) -> tuple[str, bool | None]:
     return markup, hit
 
 
+def team_link(team: str) -> str:
+    """Название команды ссылкой — страницы команд должны получать входящие."""
+    return '<a href="/team/%s/">%s</a>' % (team_slug(team), team_html(team))
+
+
 def row(match: dict, payload: dict | None) -> str:
     kickoff = match["kickoff_utc"].astimezone(MSK)
     home_goals = match["home_goals"] if match["home_goals"] is not None else 0
     away_goals = match["away_goals"] if match["away_goals"] is not None else 0
     return (
         "<tr><td>%s</td><td>%s</td>"
-        '<td><a href="/match/%d/">%s — %s</a></td>'
-        "<td><b>%d:%d</b></td><td>%s</td></tr>"
+        "<td>%s — %s</td>"
+        "<td><b>%d:%d</b></td><td>%s</td>"
+        '<td><a href="/match/%d/">разбор</a></td></tr>'
         % (
             kickoff.strftime("%d.%m"),
             html.escape(str(match["name_ru"])),
-            match["id"],
-            team_html(match["home_team"]),
-            team_html(match["away_team"]),
+            team_link(match["home_team"]),
+            team_link(match["away_team"]),
             home_goals,
             away_goals,
             verdict(match, payload)[0],
+            match["id"],
         )
     )
 
@@ -216,7 +223,7 @@ async def build() -> None:
         days.append(
             '<h2 class="section-title">%s</h2>'
             "<table><thead><tr><th>Дата</th><th>Турнир</th><th>Матч</th><th>Счёт</th>"
-            "<th>Прогноз</th></tr></thead><tbody>%s</tbody></table>" % (title, body)
+            "<th>Прогноз</th><th></th></tr></thead><tbody>%s</tbody></table>" % (title, body)
         )
 
     summary = (
@@ -265,7 +272,7 @@ async def build() -> None:
             '<p class="muted"><a href="/schedule/%s/">Расписание →</a> · '
             '<a href="/table/%s/">Таблица →</a></p>'
             "<table><thead><tr><th>Дата</th><th>Турнир</th><th>Матч</th><th>Счёт</th>"
-            "<th>Прогноз</th></tr></thead><tbody>%s</tbody></table>"
+            "<th>Прогноз</th><th></th></tr></thead><tbody>%s</tbody></table>"
             % (html.escape(name), slugify(competition_id), slugify(competition_id), body),
         )
 

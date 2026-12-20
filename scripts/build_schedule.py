@@ -21,6 +21,7 @@ from football_analyzer.bot_link import bot_url
 from football_analyzer.competitions import load_competitions
 from football_analyzer.storage import db
 from football_analyzer.team_logos import team_html
+from football_analyzer.team_slug import team_slug
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "landing" / "schedule"
@@ -97,21 +98,28 @@ def write_page(relative: str, *, title: str, description: str, content: str) -> 
     )
 
 
+def team_link(team: str) -> str:
+    """Название команды ссылкой: расписание — главный источник внутренних
+    ссылок на страницы команд, а их 340 и почти нет входящих."""
+    return '<a href="/team/%s/">%s</a>' % (team_slug(team), team_html(team))
+
+
 def match_row(match, forecast) -> str:
     kickoff = match["kickoff_utc"].astimezone(MSK)
     return (
-        '<tr><td>%s</td><td>%s</td><td><a href="/match/%d/">%s — %s</a></td>'
-        "<td>П1 %.0f%% · Х %.0f%% · П2 %.0f%%</td><td>%s</td></tr>"
+        "<tr><td>%s</td><td>%s</td><td>%s — %s</td>"
+        "<td>П1 %.0f%% · Х %.0f%% · П2 %.0f%%</td><td>%s</td>"
+        '<td><a href="/match/%d/">разбор</a></td></tr>'
         % (
             kickoff.strftime("%H:%M"),
             html.escape(str(match["name_ru"])),
-            match["id"],
-            team_html(match["home_team"]),
-            team_html(match["away_team"]),
+            team_link(match["home_team"]),
+            team_link(match["away_team"]),
             forecast.p_home * 100,
             forecast.p_draw * 100,
             forecast.p_away * 100,
             "ТБ 2,5 %.0f%%" % (forecast.total[2.5] * 100),
+            match["id"],
         )
     )
 
@@ -158,7 +166,7 @@ async def build() -> None:
         body = "".join(match_row(match, forecast) for match, forecast in day_matches)
         return (
             "<table><thead><tr><th>Время</th><th>Турнир</th><th>Матч</th>"
-            "<th>Исход</th><th>Тотал</th></tr></thead><tbody>%s</tbody></table>" % body
+            "<th>Исход</th><th>Тотал</th><th></th></tr></thead><tbody>%s</tbody></table>" % body
         )
 
     # 1. Сегодня
@@ -224,7 +232,8 @@ async def build() -> None:
         days.append(
             '<h2 class="section-title">%s</h2>'
             "<table><thead><tr><th>Время</th><th>Турнир</th><th>Матч</th>"
-            "<th>Исход</th><th>Тотал</th></tr></thead><tbody>%s</tbody></table>" % (title, body)
+            "<th>Исход</th><th>Тотал</th><th></th></tr></thead>"
+            "<tbody>%s</tbody></table>" % (title, body)
         )
 
     week_ld = json.dumps(
@@ -271,7 +280,7 @@ async def build() -> None:
             '<p class="muted">Ближайшие две недели. '
             '<a href="/table/%s/">Турнирная таблица →</a></p>'
             "<table><thead><tr><th>Время</th><th>Турнир</th><th>Матч</th>"
-            "<th>Исход</th><th>Тотал</th></tr></thead><tbody>%s</tbody></table>"
+            "<th>Исход</th><th>Тотал</th><th></th></tr></thead><tbody>%s</tbody></table>"
             % (html.escape(name), slugify(competition_id), body),
         )
 
