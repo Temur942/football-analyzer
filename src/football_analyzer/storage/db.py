@@ -1113,6 +1113,26 @@ async def matches_for_archive(pool: asyncpg.Pool, ids: list[int]) -> list[asyncp
         )
 
 
+async def finished_match_ids_since(pool: asyncpg.Pool, days: int) -> list[int]:
+    """Id завершённых матчей за последние N дней, свежие сначала.
+
+    Нужно сборщику страниц: у матча в окне индексации должна быть страница,
+    даже если её никогда не создавали (база наполнялась до появления окна).
+    """
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id FROM matches
+             WHERE status = 'finished'
+               AND home_goals IS NOT NULL
+               AND kickoff_utc > now() - make_interval(days => $1)
+             ORDER BY kickoff_utc DESC
+            """,
+            days,
+        )
+    return [int(row["id"]) for row in rows]
+
+
 async def next_post_for_vk(pool: asyncpg.Pool) -> asyncpg.Record | None:
     """Следующий пост, ещё не опубликованный в ВК."""
     async with pool.acquire() as conn:

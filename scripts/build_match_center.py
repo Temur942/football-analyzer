@@ -28,6 +28,16 @@ from football_analyzer.teams_ru import to_russian
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "landing"
 BASE_URL = "https://footballinho.ru"
+
+# Окно индексации страниц прошедших матчей. До 21.12.2026 стояло 60 дней,
+# и в sitemap оставалось 134 страницы матчей при 3 272 завершённых за полгода.
+# Матчи — единственный раздел с доказанной конверсией из поиска (CTR 1,94%
+# против 0,25% в среднем), поэтому окно расширено до 90 дней.
+# Меняется переменной окружения MATCH_INDEX_DAYS, чтобы откатывать без правки кода.
+MATCH_INDEX_DAYS = int(os.environ.get("MATCH_INDEX_DAYS", "90"))
+# Сколько отсутствующих страниц создавать за один проход: сервер на 1 CPU,
+# первый проход после расширения окна добавляет около полутора тысяч страниц.
+NEW_MATCH_PAGES_PER_RUN = int(os.environ.get("NEW_MATCH_PAGES_PER_RUN", "400"))
 BOT_URL = bot_url("ch_site")
 
 PAGE = """<!doctype html>
@@ -325,11 +335,15 @@ def render_match(
 
 
 def old_match_robots(kickoff) -> str:
-    """Старые матчи закрываем от индексации: страниц много, пользы мало."""
+    """Матчи за окном индексации закрываем от индексации.
+
+    Внутри окна страница полезна: у неё есть прогноз модели, результат, углы,
+    карточки и очные встречи — это не «тонкая» страница, а разбор матча.
+    """
     from datetime import UTC, datetime
 
     age = datetime.now(UTC) - kickoff
-    if age.days > 60:
+    if age.days > MATCH_INDEX_DAYS:
         return '<meta name="robots" content="noindex, follow">'
     return ""
 
@@ -611,11 +625,16 @@ async def build() -> None:
         int(path.name) for path in match_dir.iterdir() if path.is_dir() and path.name.isdigit()
     ]
     stale = [mid for mid in existing if mid not in upcoming_ids]
-    if stale:
-        pool = await db.connect(os.environ["DATABASE_URL"])
-        try:
-            archive = await db.matches_for_archive(pool, stale)
-            predictions = await _load_predictions(pool, stale)
+
+    pool = await db.connect(os.environ["DATABASE_URL"])
+    try:
+        # Матчи в окне индексации: страница должна существовать у каждого.
+        window_ids = await db.finished_match_ids_since(pool, MATCH_INDEX_DAYS)
+        missing = [mid for mid in window_ids if mid not in existing][:NEW_MATCH_PAGES_PER_RUN]
+        to_render = stale + missing
+        if to_render:
+            archive = await db.matches_for_archive(pool, to_render)
+            predictions = await _load_predictions(pool, to_render)
             coverage = await _alias_coverage(pool)
             if not coverage_ok(coverage):
                 print(
@@ -624,21 +643,26 @@ async def build() -> None:
                 )
                 market = {}
             else:
-                market = await _load_market(pool, stale)
-        finally:
-            await pool.close()
-        for row in archive:
-            directory = match_dir / str(row["id"])
-            (directory / "index.html").write_text(
-                render_result(
-                    row,
-                    history=history,
-                    season=season,
-                    prediction=predictions.get(int(row["id"])),
-                    market=market.get(int(row["id"])),
-                ),
-                encoding="utf-8",
-            )
+                market = await _load_market(pool, to_render)
+        else:
+            archive, predictions, market = [], {}, {}
+    finally:
+        await pool.close()
+    for row in archive:
+        directory = match_dir / str(row["id"])
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "index.html").write_text(
+            render_result(
+                row,
+                history=history,
+                season=season,
+                prediction=predictions.get(int(row["id"])),
+                market=market.get(int(row["id"])),
+            ),
+            encoding="utf-8",
+        )
+    if missing:
+        print("добавлено страниц матчей: %d (окно %d дней)" % (len(missing), MATCH_INDEX_DAYS))
 
     all_rows = []
     shown = 0
@@ -835,6 +859,14 @@ async def build() -> None:
     if table_dir.is_dir():
         urls += ["/table/%s/" % path.parent.name for path in sorted(table_dir.glob("*/index.html"))]
     urls += ["/match/%d/" % match["id"] for match, _ in prepared]
+    # Прошедшие матчи в окне индексации: страница с прогнозом, результатом и
+    # статистикой. Пополняется порциями (NEW_MATCH_PAGES_PER_RUN), поэтому
+    # в карту попадают только те, чья страница уже собрана.
+    urls += [
+        "/match/%d/" % mid
+        for mid in window_ids
+        if (match_dir / str(mid) / "index.html").exists()
+    ]
     sitemap = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
