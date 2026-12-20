@@ -22,7 +22,11 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "landing" / "archive"
 BASE = "https://footballinho.ru"
 BOT = bot_url("ch_site")
-CURRENT_SEASONS_BACK = 3
+# Сколько прошлых сезонов пересобирать. Было 3 — и метки календарных сезонов
+# («2026», «2025» у Аллсвенскана) вытесняли из списка обычные («2024-2025»),
+# поэтому старые страницы переставали обновляться. Сортировка теперь по дате
+# последнего матча, а не по строке метки.
+CURRENT_SEASONS_BACK = 6
 
 PAGE = """<!doctype html>
 <html lang="ru">
@@ -128,7 +132,8 @@ async def build() -> None:
         seasons = [
             row["season"]
             for row in await conn.fetch(
-                "SELECT season FROM matches GROUP BY season ORDER BY season DESC LIMIT $1",
+                "SELECT season FROM matches GROUP BY season"
+                " ORDER BY max(kickoff_utc) DESC LIMIT $1",
                 CURRENT_SEASONS_BACK + 1,
             )
         ]
