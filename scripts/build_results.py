@@ -258,7 +258,7 @@ async def build() -> None:
         body = "".join(row(match, match["payload"]) for match in items)
         write_page(
             slugify(competition_id),
-            title="Результаты матчей %s — FOOTBALLINHO" % name,
+            title="Результаты матчей %s: счёт и статистика — FOOTBALLINHO" % name,
             description="Результаты матчей %s за две недели: счёт и проверка прогноза "
             "модели. 18+" % name,
             content="<h1>Результаты матчей: %s</h1>"

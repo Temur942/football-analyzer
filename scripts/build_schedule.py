@@ -264,9 +264,9 @@ async def build() -> None:
         body = "".join(match_row(match, forecast) for match, forecast in items)
         write_page(
             slugify(competition_id),
-            title="Расписание матчей %s — FOOTBALLINHO" % name,
-            description="%s: расписание ближайших матчей, время МСК и вероятности "
-            "исходов. 18+" % name,
+            title="Расписание матчей %s: календарь игр — FOOTBALLINHO" % name,
+            description="%s: расписание и календарь ближайших матчей, даты, время МСК "
+            "и вероятности исходов. 18+" % name,
             content="<h1>Расписание матчей: %s</h1>"
             '<p class="muted">Ближайшие две недели. '
             '<a href="/table/%s/">Турнирная таблица →</a></p>'

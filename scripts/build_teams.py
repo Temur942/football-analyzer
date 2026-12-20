@@ -394,7 +394,7 @@ async def build() -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
                 PAGE.format(
-                    title="%s: расписание, результаты и форма — FOOTBALLINHO" % russian,
+                    title="%s: расписание, результаты и таблица — FOOTBALLINHO" % russian,
                     description="%s: ближайшие матчи, последние результаты, форма и место "
                     "в турнирной таблице %s. Сезон %s. 18+" % (russian, name, season_label),
                     canonical="%s/team/%s/" % (BASE_URL, slug),

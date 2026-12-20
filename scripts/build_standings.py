@@ -308,11 +308,19 @@ async def build() -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             PAGE.format(
-                title="Таблица %s%s %s — FOOTBALLINHO"
-                % (stage, html.escape(name_ru), season_label(season)),
-                description="%s: таблица %s, очки, разница мячей, форма команд "
+                title="%s %s %s: очки, места и форма — FOOTBALLINHO"
+                % (
+                    "Таблица общего этапа" if is_cup else "Турнирная таблица",
+                    html.escape(name_ru),
+                    season_label(season),
+                ),
+                description="%s: %s %s — очки, разница мячей, форма команд "
                 "и вероятности на ближайшие матчи. 18+"
-                % (name_ru, "общего этапа" if is_cup else "турнирная"),
+                % (
+                    name_ru,
+                    "таблица общего этапа" if is_cup else "турнирная таблица",
+                    season_label(season),
+                ),
                 canonical="%s/table/%s/" % (BASE_URL, slug),
                 content=content,
                 bot=BOT_URL,

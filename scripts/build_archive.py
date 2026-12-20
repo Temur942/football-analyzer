@@ -79,6 +79,12 @@ def slugify(value: str) -> str:
     return re.sub(r"[^a-zа-я0-9]+", "-", value).strip("-") or "x"
 
 
+def _short_season(label: str) -> str:
+    """2024/2025 → 2024/25: так сезон пишут в запросах («апл 24 25 таблица»)."""
+    left, _, right = label.partition("/")
+    return "%s/%s" % (left, right[-2:]) if right else label
+
+
 def build_table(matches: list) -> list[dict]:
     stats: dict[str, dict] = {}
     for row in matches:
@@ -188,7 +194,8 @@ async def build() -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
                 PAGE.format(
-                    title="%s: таблица сезона %s — FOOTBALLINHO" % (name, season_label),
+                    title="%s: итоговая таблица сезона %s — FOOTBALLINHO"
+                    % (name, _short_season(season_label)),
                     description="Итоговая таблица %s за сезон %s: очки, разница мячей, "
                     "места команд. 18+" % (name, season_label),
                     canonical="%s/archive/%s/%s/" % (BASE, season, slug),
